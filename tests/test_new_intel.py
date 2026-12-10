@@ -617,3 +617,32 @@ def test_safebrowsing_hosts_without_key_names_or_matches():
     clean = FakeSession({reputation.SAFEBROWSING_URL: FakeResponse(200, {})})
     result = run(reputation.check_safebrowsing_hosts(clean, ["a.example.com"], "G"))
     assert result == {"checked": 1, "flagged": {}, "findings": []}
+
+
+# --- VirusTotal details -----------------------------------------------------
+
+def vt_body(malicious=0, suspicious=0, verdicts=None):
+    return {"data": {"attributes": {"last_analysis_stats": {"malicious": malicious, "suspicious": suspicious},
+                                    "reputation": -5, "last_analysis_results": verdicts or {}}}}
+
+
+def test_virustotal_names_the_vendors_that_flag_the_domain():
+    verdicts = {"VendorB": {"category": "malicious"}, "VendorA": {"category": "suspicious"},
+                "VendorC": {"category": "harmless"}, "Broken": None}
+    session = reputation_session(**{"https://www.virustotal.com/": FakeResponse(200, vt_body(1, 1, verdicts))})
+    result = check_reputation(session, virustotal_api_key="V")
+    assert result["sources"]["virustotal"]["flagged_by"] == ["VendorA", "VendorB"]
+    assert "(VendorA, VendorB)" in result["findings"][0]["finding"]
+
+
+def test_virustotal_suspicious_only_is_an_unscored_low_finding():
+    session = reputation_session(**{"https://www.virustotal.com/": FakeResponse(200, vt_body(0, 2))})
+    finding = check_reputation(session, virustotal_api_key="V")["findings"][0]
+    assert finding["severity"] == "LOW" and "risk_key" not in finding and "2 security vendors" in finding["finding"]
+
+
+@pytest.mark.parametrize("status, text", [(401, "API key was rejected"), (429, "quota used up"), (500, "HTTP 500")])
+def test_virustotal_errors_are_explained(status, text):
+    session = FakeSession({"https://www.virustotal.com/": FakeResponse(status)})
+    assert text in run(reputation.check_virustotal(session, "example.com", "V"))["error"]
+    assert len(session.calls) == 1          # never retried: each call spends quota

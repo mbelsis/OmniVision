@@ -403,6 +403,8 @@ cp .env.example ~/.config/omnivision/.env
 chmod 600 ~/.config/omnivision/.env
 ```
 
+Check each provider's terms before relying on a free key. In particular, VirusTotal's free public API is limited to 4 lookups a minute and 500 a day, and its terms do not allow use in business workflows or commercial products; that needs a premium key.
+
 The file holds secrets. Do not commit or share it; `.gitignore` already excludes `.env`. OmniVision warns if other users of the computer can read the file, reads only the key names listed below, and never prints key values. Run with `-v` to see which file was loaded.
 
 | Variable | Flag | Adds |
@@ -411,7 +413,7 @@ The file holds secrets. Do not commit or share it; `.gitignore` already excludes
 | `ABUSEIPDB_API_KEY` | `--abuseipdb-key` | Abuse confidence score per IP |
 | `OTX_API_KEY` | `--otx-key` | AlienVault OTX threat pulses |
 | `CENSYS_API_ID`, `CENSYS_API_SECRET` | `--censys-id`, `--censys-secret` | Censys host data |
-| `VIRUSTOTAL_API_KEY` | `--virustotal-key` | Vendor detections for the domain |
+| `VIRUSTOTAL_API_KEY` | `--virustotal-key` | Which security vendors flag the domain as malicious or suspicious. Uses one lookup per scan |
 | `ABUSECH_AUTH_KEY` | `--abusech-key` | abuse.ch URLhaus (malware hosted on your domain or addresses) and ThreatFox (your domain or addresses recorded as botnet command servers or other malware infrastructure) |
 | `GOOGLE_SAFE_BROWSING_KEY` | `--safebrowsing-key` | Whether Google Safe Browsing flags the domain or any discovered subdomain, which makes browsers show a warning page. Only site-level listings are found: a listing for one specific page inside a site is not |
 

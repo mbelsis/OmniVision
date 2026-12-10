@@ -100,15 +100,25 @@ async def check_virustotal(session: Any, domain: str, api_key: str, timeout: flo
     )
     if status == 404:
         return {"malicious": 0, "suspicious": 0, "known": False}
+    if status == 401:
+        return {"error": "VirusTotal lookup failed: the API key was rejected"}
+    if status == 429:
+        return {"error": "VirusTotal lookup failed: request quota used up (the free key allows "
+                         "4 lookups a minute and 500 a day); try again later"}
     if status != 200 or not isinstance(data, dict):
         return {"error": f"VirusTotal lookup failed: {data if status is None else f'HTTP {status}'}"}
     attributes = (data.get("data") or {}).get("attributes") or {}
     stats = attributes.get("last_analysis_stats") or {}
+    verdicts = attributes.get("last_analysis_results") or {}
+    flagged_by = sorted(
+        name for name, verdict in verdicts.items()
+        if isinstance(verdict, dict) and verdict.get("category") in ("malicious", "suspicious"))
     return {
         "known": True,
         "malicious": int(stats.get("malicious") or 0),
         "suspicious": int(stats.get("suspicious") or 0),
         "reputation": attributes.get("reputation"),
+        "flagged_by": flagged_by,
     }
 
 
@@ -228,13 +238,21 @@ async def check_domain_reputation(
     sources["virustotal"] = virustotal
     if virustotal.get("malicious") or virustotal.get("suspicious"):
         flagged = virustotal.get("malicious", 0)
+        vendors = virustotal.get("flagged_by") or []
+        named = f" ({', '.join(vendors[:5])}{' and others' if len(vendors) > 5 else ''})" if vendors else ""
         lines.append(f"VirusTotal: {flagged} vendors flag the domain as malicious, "
-                     f"{virustotal.get('suspicious', 0)} as suspicious")
+                     f"{virustotal.get('suspicious', 0)} as suspicious{named}")
         if flagged:
             findings.append(
                 make_finding("HIGH" if flagged >= 3 else "MEDIUM", "Threat Intelligence",
-                             f"{flagged} security vendors on VirusTotal flag {domain} as malicious",
+                             f"{flagged} security vendors on VirusTotal flag {domain} as malicious{named}",
                              "threat_intel.vendor_flagged")
+            )
+        else:
+            findings.append(
+                make_finding("LOW", "Threat Intelligence",
+                             f"{virustotal['suspicious']} security vendors on VirusTotal rate {domain} "
+                             f"as suspicious{named}; none call it malicious")
             )
     elif not virustotal.get("skipped"):
         lines.append(f"VirusTotal: {virustotal.get('error', 'clean')}")
