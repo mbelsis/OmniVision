@@ -31,6 +31,17 @@ Notes:
 - Do not skip the `pip` upgrade. The `pip` bundled with older Pythons (for example the one shipped with macOS) is too old for this install and fails with `File "setup.py" or "setup.cfg" not found`.
 - The `omnivision` command exists only while the environment is activated. In a new terminal, run `source .venv/bin/activate` again, or call it directly as `.venv/bin/omnivision`.
 
+### Make the command permanent
+
+To run `omnivision` from any folder and any new terminal without activating the environment, add an alias to your shell profile. Replace `pathto` with the location of your clone:
+
+```bash
+echo 'alias omnivision="$HOME/pathto/OmniVision/.venv/bin/omnivision"' >> ~/.zshrc
+source ~/.zshrc
+```
+
+This is for zsh, the default shell on macOS. With bash (most Linux systems), use `~/.bashrc` in place of `~/.zshrc`. Keep the `OmniVision` folder and its `.venv` where they are afterwards; moving either breaks the alias.
+
 Optional extras, both described under [External tools and prerequisites](#external-tools-and-prerequisites):
 
 - **nmap** for port and service scanning.
