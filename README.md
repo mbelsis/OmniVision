@@ -103,6 +103,7 @@ omnivision [options] target
 
 | Parameter | What it does | Why you would use it |
 | --- | --- | --- |
+| `--env-file PATH` | Reads API keys from a file of `NAME=value` lines. Without it, `.env` in the current folder is used, then `~/.config/omnivision/.env`. | Type your keys once instead of on every run. Environment variables and flags still override the file. |
 | `--prompt-api-keys` | Asks for each API key that is not already set. What you type is not shown. | The safest way to supply keys by hand: they do not end up in your shell history. |
 | `--shodan-key KEY` | Shodan API key. Environment variable: `SHODAN_API_KEY`. | Adds full Shodan host data. Without it, the free keyless InternetDB still provides ports and CVEs. |
 | `--abuseipdb-key KEY` | AbuseIPDB API key. Environment variable: `ABUSEIPDB_API_KEY`. | Adds an abuse confidence score for each IP address, based on reports from other networks. |
@@ -121,7 +122,7 @@ omnivision [options] target
 
 Names accepted by `--skip`: `dns_security`, `email_security`, `dns_hardening`, `http_headers`, `web_security`, `certificate_logs`, `subdomains`, `cloud_exposure`, `reputation`, `domain_blacklists`, `registration`, `breaches`, `otx`, `typosquatting`, `ssl_cert`, `internetdb`, `blacklists`, `routing`, `nmap`.
 
-Every key can be given as a flag, as an environment variable, or through `--prompt-api-keys`. Prefer the environment variable or the prompt: a key typed as a flag is saved in your shell history. All keys are optional; a source without a key is simply skipped.
+Every key can be given in a `.env` file, as an environment variable, as a flag, or through `--prompt-api-keys`; see [Optional API keys](#optional-api-keys). Prefer the file or the prompt: a key typed as a flag is saved in your shell history. All keys are optional; a source without a key is simply skipped.
 
 ## Examples
 
@@ -342,7 +343,43 @@ omnivision example.com --passive --no-progress || echo "scan failed"
 
 ### Optional API keys
 
-Set these as environment variables, pass the matching flag, or use `--prompt-api-keys`.
+There are four ways to supply a key. If the same key is given more than once, the later one in this list wins:
+
+1. **A `.env` file** (recommended): type the keys once and they are used on every run.
+2. **Environment variables**, for example `export SHODAN_API_KEY=...`.
+3. **Command-line flags**, for example `--shodan-key ...`. These end up in your shell history.
+4. **`--prompt-api-keys`**, which asks for any key still missing without showing what you type.
+
+#### Keeping keys in a `.env` file
+
+```bash
+cp .env.example .env
+chmod 600 .env          # only you can read it
+```
+
+Then open `.env` and fill in the keys you have. Leave the others empty:
+
+```ini
+SHODAN_API_KEY=your-shodan-key
+VIRUSTOTAL_API_KEY=your-virustotal-key
+ABUSEIPDB_API_KEY=
+```
+
+OmniVision looks for the file in this order and uses the first one it finds:
+
+1. the path given with `--env-file PATH`
+2. `.env` in the folder you run the command from
+3. `~/.config/omnivision/.env`
+
+If you run `omnivision` from different folders (for example through the shell alias above), use the third location so the keys are always found:
+
+```bash
+mkdir -p ~/.config/omnivision
+cp .env.example ~/.config/omnivision/.env
+chmod 600 ~/.config/omnivision/.env
+```
+
+The file holds secrets. Do not commit or share it; `.gitignore` already excludes `.env`. OmniVision warns if other users of the computer can read the file, reads only the key names listed below, and never prints key values. Run with `-v` to see which file was loaded.
 
 | Variable | Flag | Adds |
 | --- | --- | --- |

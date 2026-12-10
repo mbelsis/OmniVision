@@ -262,6 +262,7 @@ Result: 2 high, 2 medium, 10 low, 1 info
   <div class="tablewrap">
   <table class="ref">
     <tr><th>Parameter</th><th>What it does</th><th>Why you would use it</th></tr>
+    <tr><td class="param"><code>--env-file PATH</code></td><td>Reads API keys from a file of <code>NAME=value</code> lines. Without it, <code>.env</code> in the current folder is used, then <code>~/.config/omnivision/.env</code>.</td><td>Type your keys once instead of on every run. Environment variables and flags still override the file.</td></tr>
     <tr><td class="param"><code>--prompt-api-keys</code></td><td>Asks for each API key that is not already set. What you type is not shown.</td><td>The safest way to supply keys by hand: they do not end up in your shell history.</td></tr>
     <tr><td class="param"><code>--shodan-key KEY</code></td><td>Shodan API key. Environment variable: <code>SHODAN_API_KEY</code>.</td><td>Adds full Shodan host data. Without it, the free keyless InternetDB still provides ports and CVEs.</td></tr>
     <tr><td class="param"><code>--abuseipdb-key KEY</code></td><td>AbuseIPDB API key. Environment variable: <code>ABUSEIPDB_API_KEY</code>.</td><td>Adds an abuse confidence score for each IP address, based on reports from other networks.</td></tr>
@@ -317,7 +318,12 @@ Result: 2 high, 2 medium, 10 low, 1 info
 
 <section id="keys">
   <h2>Optional API keys</h2>
-  <p class="sub">Set an environment variable to add a source. Without it, that source is simply skipped.</p>
+  <p class="sub">All keys are optional; a source without a key is simply skipped. The easiest way to supply them is a <code>.env</code> file, so you type them once.</p>
+<pre><span class="p">$</span> cp .env.example .env
+<span class="p">$</span> chmod 600 .env                 <span class="c"># only you can read it</span>
+<span class="p">$</span> nano .env                      <span class="c"># fill in the keys you have</span></pre>
+  <p class="hint">OmniVision uses the first file it finds: the path given with <code>--env-file</code>, then <code>.env</code> in the folder you run it from, then <code>~/.config/omnivision/.env</code> (use this one if you run the command from different folders). Environment variables and command-line flags override the file. Never commit or share the file.</p>
+  <h3 style="margin-top:26px">Key names</h3>
   <div class="tablewrap">
   <table>
     <tr><th>Variable</th><th>Adds</th></tr>

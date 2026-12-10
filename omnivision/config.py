@@ -201,3 +201,55 @@ class Settings:
                 continue
             values[name] = value
         return cls(**values)
+
+
+# --- API keys from a file ---------------------------------------------------
+
+ENV_KEYS = (
+    "SHODAN_API_KEY", "ABUSEIPDB_API_KEY", "OTX_API_KEY", "CENSYS_API_ID", "CENSYS_API_SECRET",
+    "VIRUSTOTAL_API_KEY", "ABUSECH_AUTH_KEY", "GOOGLE_SAFE_BROWSING_KEY",
+)
+
+
+def default_env_files() -> List[str]:
+    """Where a key file is looked for when none is named: here first, then the user's config."""
+    return [
+        os.path.join(os.getcwd(), ".env"),
+        os.path.join(os.path.expanduser("~"), ".config", "omnivision", ".env"),
+    ]
+
+
+def read_env_file(path: str) -> Dict[str, str]:
+    """Read ``NAME=value`` lines from a file, keeping only the API key names OmniVision uses.
+
+    Blank lines and ``#`` comments are ignored, a leading ``export`` is
+    allowed and surrounding quotes are removed. Nothing is added to the
+    process environment. Raises OSError when the file cannot be read.
+    """
+    values: Dict[str, str] = {}
+    with open(path, encoding="utf-8") as handle:
+        for raw in handle:
+            line = raw.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            if line.startswith("export "):
+                line = line[len("export "):].lstrip()
+            name, _, value = line.partition("=")
+            name, value = name.strip(), value.strip()
+            if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+                value = value[1:-1]
+            elif " #" in value:
+                value = value.split(" #", 1)[0].rstrip()      # trailing comment
+            if name in ENV_KEYS and value:
+                values[name] = value
+    return values
+
+
+def env_file_is_exposed(path: str) -> bool:
+    """True when other users on this machine can read the key file."""
+    if os.name != "posix":
+        return False
+    try:
+        return bool(os.stat(path).st_mode & 0o077)
+    except OSError:
+        return False
