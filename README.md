@@ -109,14 +109,22 @@ The file is found when you run the command from the folder that contains it. To 
 
 ### Make the command permanent
 
-To run `omnivision` from any folder and any new terminal without activating the environment, add an alias to your shell profile. Replace `pathto` with the location of your clone:
+To run `omnivision` from any folder and any new terminal without activating the environment, add an alias to your shell profile. Run this **from inside the `OmniVision` folder**; `$PWD` fills in the folder's location for you, so there is no path to type:
 
 ```bash
-echo 'alias omnivision="$HOME/pathto/OmniVision/.venv/bin/omnivision"' >> ~/.zshrc
+echo "alias omnivision=\"$PWD/.venv/bin/omnivision\"" >> ~/.zshrc
 source ~/.zshrc
 ```
 
+Check it with `alias omnivision`: the path shown should be the folder you installed into, ending in `.venv/bin/omnivision`.
+
 This is for zsh, the default shell on macOS. With bash (most Linux systems), use `~/.bashrc` in place of `~/.zshrc`. Keep the `OmniVision` folder and its `.venv` where they are afterwards; moving either breaks the alias.
+
+If the command answers `no such file or directory`, the alias points at the wrong place. Remove it and add it again from inside the folder:
+
+```bash
+sed -i '' '/alias omnivision=/d' ~/.zshrc      # on Linux: sed -i '/alias omnivision=/d' ~/.bashrc
+```
 
 Optional extras, both described under [External tools and prerequisites](#external-tools-and-prerequisites):
 
