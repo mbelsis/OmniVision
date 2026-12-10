@@ -280,6 +280,7 @@ Addresses checked: 3 of 3; found in breaches: 1
     <tr><td class="param"><code>--output-dir DIR</code></td><td>Folder where report files are written. Default: the current folder. Created if missing.</td><td>Keeps reports in one place instead of wherever the command happened to be run.</td></tr>
     <tr><td class="param"><code>--verbose</code>, <code>-v</code>, <code>-vv</code></td><td><code>-v</code> prints progress messages; <code>-vv</code> prints debug detail, including every failed lookup.</td><td>Use it to see what the scan is doing or to work out why a check returned an error.</td></tr>
     <tr><td class="param"><code>--no-progress</code></td><td>Hides the progress bars.</td><td>Needed for clean output in scripts, scheduled jobs and log files.</td></tr>
+    <tr><td class="param"><code>--no-banner</code></td><td>Hides the logo shown at start-up.</td><td>The logo appears only in a terminal, never in a file or a pipe, so scripts are unaffected.</td></tr>
     <tr><td class="param"><code>--no-cache</code></td><td>Does not store downloaded threat feeds on disk.</td><td>By default, feeds such as CISA KEV and Spamhaus DROP are kept in <code>~/.cache/omnivision</code> for six hours, so repeat scans are faster and gentler on the providers. Use this flag to force fresh data or to leave nothing on disk.</td></tr>
   </table>
   </div>
