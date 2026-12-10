@@ -359,6 +359,12 @@ omnivision example.com --passive --no-progress || echo "scan failed"
 | Routing | Origin network and RPKI validity of each prefix | Team Cymru, RIPEstat |
 | Breaches | Public data breaches recorded for the domain | Have I Been Pwned |
 
+How addresses are handled:
+
+- **Hosts behind subdomains.** Subdomains often point at servers the main domain does not (an old site, a staging server, a VPN gateway). Each such address is looked up in the third-party sources and listed in the report with its host names. It is never port-scanned automatically, because it may be shared or third-party hosting; run OmniVision against that host name to scan it.
+- **CDN edges are not port-scanned.** When an address belongs to a CDN such as Cloudflare, a port scan would describe the CDN, not your server, so it is skipped.
+- **Shared hosting is reported but not scored.** If an address is a hosting provider's shared server, its open ports and vulnerabilities are shown as information only: they belong to the provider's platform, not to you.
+
 ### Optional API keys
 
 There are four ways to supply a key. If the same key is given more than once, the later one in this list wins:

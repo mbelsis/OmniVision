@@ -6,6 +6,7 @@ import logging
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from ..findings import make_finding
+from .ct_logs import is_non_production_name
 from ..http import get_text
 from ..targets import is_valid_hostname, registrable_domain
 from .dns import Lookup, dns_lookup, try_lookup
@@ -160,6 +161,13 @@ async def check_subdomains(
                 f"(dangling DNS record)", "subdomains.dangling_cname"))
 
     live = [e for e in entries if e["addresses"]]
+    non_production = [e["name"] for e in live if is_non_production_name(e["name"][: -len(zone) - 1])]
+    if non_production:
+        shown = ", ".join(non_production[:5]) + (f" and {len(non_production) - 5} more" if len(non_production) > 5 else "")
+        findings.append(make_finding(
+            "LOW", "Subdomains",
+            f"Non-production or legacy hosts are publicly reachable: {shown}. Such systems are "
+            f"often unpatched and less protected", "subdomains.non_production"))
     lines = [f"Discovered {len(entries)} subdomains ({len(live)} resolving); "
              f"{len(from_ct)} names came from certificate logs"]
     if wildcard:
