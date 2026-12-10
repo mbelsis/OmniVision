@@ -5,12 +5,13 @@ import argparse
 import asyncio
 import getpass
 import logging
+import os
 import sys
 from typing import Dict, List, Optional
 
 from . import __version__
 from .checks.external_tools import AVAILABLE_TOOLS
-from .config import Settings
+from .config import Settings, default_env_files, env_file_is_exposed, read_env_file
 from .reports import OUTPUT_FORMATS, format_report_text, save_report
 from .scanner import analyze_target
 from .targets import InvalidTarget
@@ -61,6 +62,9 @@ def build_parser() -> argparse.ArgumentParser:
                         help="Comma-separated checks to skip, e.g. typosquatting,subdomains,nmap")
     parser.add_argument("--no-cache", action="store_true",
                         help="Do not cache downloaded threat feeds on disk")
+    parser.add_argument("--env-file", default="", metavar="PATH",
+                        help="File with API keys as NAME=value lines (default: ./.env, then "
+                             "~/.config/omnivision/.env)")
     parser.add_argument("--prompt-api-keys", action="store_true",
                         help="Prompt for any API key that is not already configured")
     parser.add_argument("--shodan-key", default="", help="Shodan API key (or SHODAN_API_KEY)")
@@ -93,6 +97,9 @@ def prompt_for_api_keys(settings: Settings, ask=getpass.getpass) -> None:
         ("abuseipdb_api_key", "AbuseIPDB API key"),
         ("otx_api_key", "OTX API key"),
         ("censys_api_id", "Censys API ID"),
+        ("virustotal_api_key", "VirusTotal API key"),
+        ("abusech_auth_key", "abuse.ch Auth-Key"),
+        ("safebrowsing_api_key", "Google Safe Browsing API key"),
     )
     for attribute, label in prompts:
         if not getattr(settings, attribute):
@@ -101,8 +108,39 @@ def prompt_for_api_keys(settings: Settings, ask=getpass.getpass) -> None:
         settings.censys_api_secret = ask("Enter Censys API secret: ").strip()
 
 
-def build_settings(args: argparse.Namespace, env: Optional[Dict[str, str]] = None) -> Settings:
-    """Combine environment variables and command-line arguments."""
+def load_key_file(explicit: str = "", candidates: Optional[List[str]] = None) -> Dict[str, str]:
+    """Read API keys from the named file, or from the first default location that exists.
+
+    Raises OSError when a file named with --env-file cannot be read.
+    """
+    if explicit:
+        path: Optional[str] = os.path.expanduser(explicit)
+        values = read_env_file(path)
+    else:
+        path = next((p for p in (default_env_files() if candidates is None else candidates)
+                     if os.path.isfile(p)), None)
+        if path is None:
+            return {}
+        try:
+            values = read_env_file(path)
+        except OSError as exc:
+            logger.warning("Could not read %s: %s", path, exc)
+            return {}
+    logger.info("Loaded %d API key(s) from %s", len(values), path)
+    if values and env_file_is_exposed(path):
+        logger.warning("%s is readable by other users of this computer; run: chmod 600 %s", path, path)
+    return values
+
+
+def build_settings(args: argparse.Namespace, env: Optional[Dict[str, str]] = None,
+                   key_file_candidates: Optional[List[str]] = None) -> Settings:
+    """Combine the key file, environment variables and command-line arguments.
+
+    Later sources win: key file, then environment, then command-line flags.
+    A key file is only read when the real environment is used.
+    """
+    if env is None:
+        env = {**load_key_file(getattr(args, "env_file", ""), key_file_candidates), **os.environ}
     settings = Settings.from_env(
         env,
         shodan_api_key=args.shodan_key,
@@ -158,7 +196,10 @@ def main(argv: Optional[List[str]] = None) -> int:
         parser.error("--tools cannot be combined with --passive")
 
     configure_logging(args.verbose)
-    settings = build_settings(args)
+    try:
+        settings = build_settings(args)
+    except OSError as exc:
+        parser.error(f"cannot read --env-file: {exc}")
     if settings.parallel_factor != args.parallel:
         logger.warning("Parallel factor adjusted to %s (valid range: 1-5)", settings.parallel_factor)
     if args.prompt_api_keys:

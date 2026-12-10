@@ -81,12 +81,12 @@ def test_prompt_only_asks_for_missing_keys():
 
     settings = Settings(shodan_api_key="have", censys_api_id="id", censys_api_secret="secret")
     cli.prompt_for_api_keys(settings, ask)
-    assert len(asked) == 2 and "AbuseIPDB" in asked[0] and "OTX" in asked[1]
+    assert len(asked) == 5 and "AbuseIPDB" in asked[0] and "OTX" in asked[1] and "VirusTotal" in asked[2]
     assert settings.shodan_api_key == "have" and settings.abuseipdb_api_key == "typed"
 
 
 def test_prompt_asks_for_censys_secret_only_when_id_given():
-    answers = iter(["", "", "", "my-id", "my-secret"])
+    answers = iter(["", "", "", "my-id", "", "", "", "my-secret"])
     settings = Settings()
     cli.prompt_for_api_keys(settings, lambda prompt: next(answers))
     assert (settings.censys_api_id, settings.censys_api_secret) == ("my-id", "my-secret")
@@ -94,7 +94,7 @@ def test_prompt_asks_for_censys_secret_only_when_id_given():
     asked = []
     settings = Settings()
     cli.prompt_for_api_keys(settings, lambda prompt: asked.append(prompt) or "")
-    assert len(asked) == 4 and settings.censys_api_secret == ""
+    assert len(asked) == 7 and settings.censys_api_secret == ""
 
 
 def test_main_text_output(fake_scan, tmp_path, capsys):
