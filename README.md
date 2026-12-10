@@ -4,7 +4,7 @@
 
 # OmniVision
 
-OmniVision is an external attack-surface scanner. Point it at a domain, an IP address or a subnet and it reports what an outsider can learn about that perimeter: exposed services, known-exploited vulnerabilities, blacklist and phishing listings, email and DNS hardening gaps, subdomain takeover risks, exposed files, weak TLS and more. Findings are scored and grouped into a report a security lead can act on.
+OmniVision is an external attack-surface scanner. Point it at a domain, an IP address or a subnet and it reports what an outsider can learn about that perimeter: exposed services, known-exploited vulnerabilities, blacklist and phishing listings, email and DNS hardening gaps, subdomain takeover risks, exposed files, weak TLS, breached staff accounts, ransomware leak-site listings and more. Findings are scored and grouped into a report a security lead can act on.
 
 > [!WARNING]
 > **Authorized use only.** Use OmniVision only against domains and IP addresses that you own, or for which you have explicit authorization from the owner to perform this kind of security testing. Active mode port-scans the target and probes its web, mail and DNS servers; scanning systems without permission may be illegal.
@@ -325,7 +325,41 @@ MEDIUM Severity Findings:
 
 The first run of each scanner downloads its Docker image, and Nuclei also downloads its templates; see [External tools and prerequisites](#external-tools-and-prerequisites).
 
-### 5. More command lines
+### 5. Breached accounts and dark web exposure
+
+```console
+$ omnivision example.com --passive --company "Example Ltd" --emails staff.txt
+```
+
+`--company` adds the company name to the search of ransomware leak sites, and `--emails` checks a list of your own addresses (one per line) against two free breach indexes. Neither needs an API key.
+
+```text
+RANSOMWARE LEAK SITES (RANSOMWARE.LIVE)
+--------------------------------------------------
+Searched for: "example.com", "Example Ltd"
+Listings for this domain: 1
+  2026-10-06 - example.com - group incransom - US
+    https://www.ransomware.live/id/ZXhhbXBsZS5jb21AaW5jcmFuc29t
+
+EMAIL ADDRESS EXPOSURE (XPOSEDORNOT, LEAKCHECK)
+--------------------------------------------------
+Addresses checked: 3 of 3; found in breaches: 1
+  ann@example.com: 4 breaches (Adobe, Canva, LinkedIn, Dropbox) [password exposed]
+  bob@example.com: 0 breaches
+  cy@example.com: 0 breaches
+Breach data from XposedOrNot (xposedornot.com) and LeakCheck (leakcheck.io)
+
+CRITICAL Severity Findings:
+  1. [Dark Web Exposure] example.com was listed as a victim on the leak site of the incransom ransomware group on 2026-10-06. Stolen data may have been published
+MEDIUM Severity Findings:
+  1. [Data Breaches] 1 of 3 email addresses checked appear in breaches, 1 with a leaked password. Change those passwords wherever they were reused and turn on multi-factor authentication
+```
+
+For a view of the whole domain, not only the addresses you list, add one of the domain-search keys. `XPOSEDORNOT_API_KEY` is free; `HIBP_API_KEY` and `LEAKCHECK_API_KEY` are paid. See [Optional API keys](#optional-api-keys). When several of these sources report exposed accounts, the report combines them into one finding with a count per source, so the same exposure is scored once.
+
+The leak-site check reads the public ransomware.live index. OmniVision never connects to Tor or to a hidden service.
+
+### 6. More command lines
 
 ```bash
 # A subnet, port scan only on the first 32 hosts, faster
@@ -364,7 +398,7 @@ omnivision example.com --passive --no-progress || echo "scan failed"
 | Look-alike domains | Recently registered typosquatting domains | DNS, WHOIS |
 | Registration | Expiry date, registrar, transfer lock | RDAP |
 | Routing | Origin network and RPKI validity of each prefix | Team Cymru, RIPEstat |
-| Breaches | Public data breaches recorded for the domain. With a Have I Been Pwned key: how many of your email addresses appear in third-party breaches, and which accounts were captured by password-stealing malware (infostealer logs) | Have I Been Pwned |
+| Breaches | Public data breaches recorded for the domain. With `--emails`: which of your listed addresses appear in breaches, with exposed passwords and infostealer logs flagged (no key needed). With a domain-search key (XposedOrNot, free; Have I Been Pwned or LeakCheck, paid): how many addresses at your domain appear in third-party breaches | Have I Been Pwned, XposedOrNot, LeakCheck |
 | Dark web exposure | Whether a ransomware group has listed your domain or company name on its leak site inside the Tor network | ransomware.live |
 
 How addresses are handled:
@@ -471,9 +505,10 @@ Things to know:
 
 Each report has a risk level and score, a per-category breakdown, findings by severity, per-IP details, one section per check, and recommendations. Severity levels are CRITICAL, HIGH, MEDIUM, LOW and INFO. Scoring weights live in `omnivision/config.py`.
 
-The score is the sum of the weights of all scored findings, and the level follows from it (above 100 CRITICAL, above 70 HIGH, above 40 MEDIUM, above 10 LOW). Two rules keep a long list of small findings from overstating the result:
+The score is the sum of the weights of all scored findings, and the level follows from it (above 100 CRITICAL, above 70 HIGH, above 40 MEDIUM, above 10 LOW). Three rules keep a long list of small findings from overstating the result:
 
 - **The level is held to one step above the worst finding.** A target whose worst finding is MEDIUM is rated HIGH at most, whatever the score.
+- **Exposed accounts are counted once.** Have I Been Pwned, LeakCheck, XposedOrNot and the `--emails` list describe the same exposure, so when more than one reports it they become a single finding with a count per source.
 - **Repeated alerts are not counted twice.** When a Docker scanner such as ZAP reports something the built-in checks already found (a missing HSTS, `X-Content-Type-Options`, `X-Frame-Options` or Content-Security-Policy header), the alert stays in the report marked `[already reported above, not scored]`.
 
 ## Development

@@ -227,13 +227,78 @@ def compile_findings(results: Dict, now: Optional[datetime] = None) -> List[Dict
     findings.extend(results.get("routing", {}).get("findings") or [])
 
     if results.get("target_type") == "domain":
+        domain_findings: List[Dict] = []
         for section in DOMAIN_SECTIONS:
-            findings.extend(results.get(section, {}).get("findings") or [])
+            domain_findings.extend(results.get(section, {}).get("findings") or [])
+        findings.extend(merge_account_findings(results, domain_findings))
         findings.extend(evaluate_tls(results.get("ssl_cert", {"error": "not checked"}), now))
         findings.extend(typosquatting_findings(results.get("typosquatting", {})))
         for tool_result in (results.get("external_tools") or {}).values():
             findings.extend(tool_result.get("findings") or [])
     return unscore_duplicate_tool_findings(findings)
+
+
+def _account_sources(results: Dict) -> List[Dict]:
+    """What each breach source says about the organization's accounts, in one common shape."""
+    sources = []
+    hibp = results.get("breaches") or {}
+    if "exposed_accounts" in hibp:
+        sources.append({"name": "Have I Been Pwned", "exposed": hibp.get("exposed_accounts") or 0,
+                        "stolen": len(hibp.get("stealer_log_accounts") or []), "unit": "addresses"})
+    leakcheck = results.get("leaked_credentials") or {}
+    if "accounts" in leakcheck:
+        with_password = leakcheck.get("accounts_with_password") or 0
+        sources.append({"name": "LeakCheck", "exposed": leakcheck.get("accounts") or 0,
+                        "stolen": len(leakcheck.get("stealer_log_accounts") or []), "unit": "accounts",
+                        "extra": f", {with_password} with a password" if with_password else ""})
+    xposed = results.get("exposed_accounts") or {}
+    if "exposed_accounts" in xposed:
+        sources.append({"name": "XposedOrNot", "exposed": xposed.get("exposed_accounts") or 0,
+                        "stolen": 0, "unit": "addresses"})
+    listed = results.get("email_exposure") or {}
+    if "addresses" in listed:
+        checked = [a for a in listed["addresses"] if a.get("checked")]
+        sources.append({"name": "your address list", "exposed": listed.get("exposed") or 0,
+                        "stolen": sum(1 for a in checked if a.get("stealer_logs")),
+                        "unit": f"of {len(checked)} addresses"})
+    return sources
+
+
+ACCOUNT_KEYS = ("breaches.exposed_accounts", "breaches.stealer_logs")
+
+
+def merge_account_findings(results: Dict, findings: List[Dict]) -> List[Dict]:
+    """Report exposed accounts once, however many breach sources found them.
+
+    Have I Been Pwned, LeakCheck, XposedOrNot and the address list all
+    describe the same exposure. When more than one reports it, their findings
+    are replaced by a single one that gives each source's count.
+    """
+    sources = _account_sources(results)
+    merged: List[Dict] = []
+    done = set()
+    for finding in findings:
+        key = finding.get("risk_key")
+        if key not in ACCOUNT_KEYS or sum(1 for f in findings if f.get("risk_key") == key) < 2:
+            merged.append(finding)
+            continue
+        if key in done:
+            continue
+        done.add(key)
+        if key == "breaches.exposed_accounts":
+            parts = "; ".join(f"{s['name']}: {s['exposed']} {s['unit']}{s.get('extra', '')}"
+                              for s in sources if s["exposed"])
+            merged.append(make_finding(
+                "MEDIUM", "Data Breaches",
+                f"Email accounts of the organization appear in third-party breaches ({parts}). "
+                f"Their passwords may be known to attackers", key))
+        else:
+            parts = "; ".join(f"{s['name']}: {s['stolen']}" for s in sources if s["stolen"])
+            merged.append(make_finding(
+                "HIGH", "Data Breaches",
+                f"Accounts of the organization appear in infostealer logs ({parts}): malware on a device "
+                f"captured their passwords. Reset them and check those devices", key))
+    return merged
 
 
 async def _guarded(name: str, awaitable: Awaitable[Dict], progress: Optional[ProgressTracker]) -> Dict:
