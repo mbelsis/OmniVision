@@ -484,7 +484,8 @@ def test_breaches_recent_and_past():
 def test_no_breaches_and_errors():
     session = FakeSession({hibp.API_URL: FakeResponse(200, [])})
     result = run(hibp.check_breaches(session, "example.com", now=NOW))
-    assert result["findings"] == [] and "No public breaches" in result["report"]["lines"][0]
+    assert result["findings"] == [] and "No breach of example.com itself" in result["report"]["lines"][0]
+    assert len(session.calls) == 1          # no key, so no account lookups
     session = FakeSession({hibp.API_URL: FakeResponse(429, {"message": "rate limit"})})
     assert "HIBP lookup failed" in run(hibp.check_breaches(session, "example.com"))["error"]
 
@@ -646,3 +647,59 @@ def test_virustotal_errors_are_explained(status, text):
     session = FakeSession({"https://www.virustotal.com/": FakeResponse(status)})
     assert text in run(reputation.check_virustotal(session, "example.com", "V"))["error"]
     assert len(session.calls) == 1          # never retried: each call spends quota
+
+
+# --- Have I Been Pwned with an API key ---------------------------------------
+
+HIBP_DOMAIN = "https://haveibeenpwned.com/api/v3/breachedDomain/example.com"
+HIBP_STEALER = "https://haveibeenpwned.com/api/v3/stealerLogsByEmailDomain/example.com"
+
+
+def test_hibp_key_adds_exposed_accounts_and_stealer_logs():
+    session = FakeSession({
+        hibp.API_URL: FakeResponse(200, []),
+        HIBP_DOMAIN: FakeResponse(200, {"ann": ["Adobe"], "bob": ["Adobe", "LinkedIn"], "cy": ["Adobe"]}),
+        HIBP_STEALER: FakeResponse(200, {"bob": ["netflix.com", "vpn.example.com"], "ann": ["netflix.com"]}),
+    })
+    result = run(hibp.check_breaches(session, "www.example.com", now=NOW, api_key="KEY"))
+    assert keys(result["findings"]) == ["breaches.exposed_accounts", "breaches.stealer_logs"]
+    assert [f["severity"] for f in result["findings"]] == ["MEDIUM", "HIGH"]
+    assert "3 email addresses at example.com" in result["findings"][0]["finding"]
+    assert "Adobe (3), LinkedIn (1)" in result["findings"][0]["finding"]
+    assert result["exposed_accounts"] == 3 and result["accounts_by_breach"] == {"Adobe": 3, "LinkedIn": 1}
+    assert result["stealer_log_accounts"] == ["ann", "bob"]
+    lines = result["report"]["lines"]
+    assert "Email addresses at example.com found in breaches: 3" in lines and "  Adobe: 3" in lines
+    assert "  Sites they logged in to: netflix.com, vpn.example.com" in lines
+    keyed = [call for call in session.calls if "breachedDomain" in call["url"] or "stealerLogs" in call["url"]]
+    assert len(keyed) == 2 and all(call["headers"]["hibp-api-key"] == "KEY" for call in keyed)
+    assert all(call["headers"]["User-Agent"] for call in keyed)
+    # The individual addresses found in breaches are counted, not listed.
+    assert "error" not in result and not any("cy" == word for line in lines for word in line.split())
+
+
+def test_hibp_key_clean_unverified_and_rejected():
+    def scan(domain_response, stealer_response=FakeResponse(404)):
+        session = FakeSession({hibp.API_URL: FakeResponse(200, []), HIBP_DOMAIN: domain_response,
+                               HIBP_STEALER: stealer_response})
+        return run(hibp.check_breaches(session, "example.com", now=NOW, api_key="KEY")), session
+
+    result, _ = scan(FakeResponse(404))
+    assert result["findings"] == [] and result["exposed_accounts"] == 0
+    assert "Accounts captured by password-stealing malware: none" in result["report"]["lines"]
+
+    result, session = scan(FakeResponse(403))
+    assert result["findings"] == [] and "verify the domain" in result["report"]["lines"][-1]
+    assert not any("stealerLogs" in call["url"] for call in session.calls)
+
+    result, session = scan(FakeResponse(401))
+    assert "API key was rejected" in result["report"]["lines"][-1] and result["findings"] == []
+    assert not any("stealerLogs" in call["url"] for call in session.calls)
+
+    result, _ = scan(FakeResponse(200, {"ann": ["Adobe"]}), FakeResponse(403))
+    assert keys(result["findings"]) == ["breaches.exposed_accounts"]
+    assert "1 email address at" in result["findings"][0]["finding"]
+    assert result["report"]["lines"][-1] == "Infostealer logs: not included in this Have I Been Pwned subscription"
+
+    result, _ = scan(FakeResponse(500), FakeResponse(404))
+    assert result["findings"] == [] and "lookup failed (HTTP 500)" in result["report"]["lines"][-1]

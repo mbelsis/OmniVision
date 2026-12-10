@@ -42,7 +42,7 @@ def stub(monkeypatch):
         "check_http_headers": {"cdn": None, "findings": []}, "check_web_security": quiet,
         "check_certificate_logs": {"certificates": [{"name": "vpn.example.com"}], "findings": []},
         "check_cloud_exposure": quiet, "check_domain_reputation": quiet, "check_domain_dnsbl": quiet,
-        "check_domain_registration": quiet, "check_breaches": quiet, "otx_lookup": {"skipped": True},
+        "check_domain_registration": quiet, "check_breaches": quiet, "check_leak_sites": quiet, "otx_lookup": {"skipped": True},
         "check_ssl_cert": {"error": "skipped"},
         "check_subdomains": {"subdomains": [], "findings": [
             make_finding("HIGH", "Subdomain Takeover", "old.example.com", "subdomains.takeover")]},

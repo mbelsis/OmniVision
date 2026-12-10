@@ -101,6 +101,13 @@ RISK_WEIGHTS: Dict[str, object] = {
     "breaches": {
         "recent_breach": 20,
         "past_breach": 10,
+        "exposed_accounts": 10,
+        "stealer_logs": 25,
+    },
+    "dark_web": {
+        "ransomware_victim": 60,
+        "past_ransomware_victim": 30,
+        "possible_mention": 5,
     },
     "external_tools": {
         "critical": 30,
@@ -153,6 +160,9 @@ class Settings:
     virustotal_api_key: str = ""
     abusech_auth_key: str = ""
     safebrowsing_api_key: str = ""
+    hibp_api_key: str = ""
+    # Company name to look for on ransomware leak sites, alongside the domain.
+    company: str = ""
 
     # Passive mode sends nothing to the target beyond ordinary DNS and web requests.
     passive: bool = False
@@ -196,6 +206,7 @@ class Settings:
             "virustotal_api_key": env.get("VIRUSTOTAL_API_KEY", ""),
             "abusech_auth_key": env.get("ABUSECH_AUTH_KEY", ""),
             "safebrowsing_api_key": env.get("GOOGLE_SAFE_BROWSING_KEY", ""),
+            "hibp_api_key": env.get("HIBP_API_KEY", ""),
         }
         for name, value in overrides.items():
             if value is None or value == "":
@@ -208,7 +219,7 @@ class Settings:
 
 ENV_KEYS = (
     "SHODAN_API_KEY", "ABUSEIPDB_API_KEY", "OTX_API_KEY", "CENSYS_API_TOKEN",
-    "VIRUSTOTAL_API_KEY", "ABUSECH_AUTH_KEY", "GOOGLE_SAFE_BROWSING_KEY",
+    "VIRUSTOTAL_API_KEY", "ABUSECH_AUTH_KEY", "GOOGLE_SAFE_BROWSING_KEY", "HIBP_API_KEY",
 )
 
 

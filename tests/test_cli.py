@@ -81,7 +81,7 @@ def test_prompt_only_asks_for_missing_keys():
 
     settings = Settings(shodan_api_key="have", censys_api_token="tok")
     cli.prompt_for_api_keys(settings, ask)
-    assert len(asked) == 5 and "AbuseIPDB" in asked[0] and "OTX" in asked[1] and "VirusTotal" in asked[2]
+    assert len(asked) == 6 and "AbuseIPDB" in asked[0] and "OTX" in asked[1] and "VirusTotal" in asked[2]
     assert settings.shodan_api_key == "have" and settings.abuseipdb_api_key == "typed"
 
 
@@ -89,7 +89,7 @@ def test_prompt_asks_for_every_missing_key_once():
     asked = []
     settings = Settings()
     cli.prompt_for_api_keys(settings, lambda prompt: asked.append(prompt) or "")
-    assert len(asked) == 7 and any("Censys personal access token" in prompt for prompt in asked)
+    assert len(asked) == 8 and any("Censys personal access token" in prompt for prompt in asked)
 
 
 def test_legacy_censys_credentials_trigger_a_warning(caplog):
@@ -163,3 +163,11 @@ def test_main_rejects_out_of_range_values(fake_scan, flags):
 def test_main_end_to_end_invalid_target_without_stubbing(tmp_path, capsys):
     assert cli.main(["exa$mple.com", "--no-progress", "--output-dir", str(tmp_path)]) == 2
     assert list(tmp_path.iterdir()) == []
+
+
+def test_company_and_hibp_key_reach_the_settings():
+    args = cli.build_parser().parse_args(["example.com", "--company", " Example Ltd "])
+    settings = cli.build_settings(args, {"HIBP_API_KEY": "abc"})
+    assert (settings.company, settings.hibp_api_key) == ("Example Ltd", "abc")
+    args = cli.build_parser().parse_args(["example.com", "--hibp-key", "flag"])
+    assert cli.build_settings(args, {"HIBP_API_KEY": "abc"}).hibp_api_key == "flag"

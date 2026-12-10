@@ -103,6 +103,7 @@ omnivision [options] target
 | `--tool-timeout N` | Seconds allowed for each Docker scanner. Default 900. | Raise it for large sites or for the first run, when the image download counts against this time. Lower it to cap how long a scan can take. |
 | `--skip LIST` | Leaves out the named checks. Comma-separated; the accepted names are listed below this table. | Speeds up a scan, avoids a slow or irrelevant check (typosquatting is the slowest), or narrows the report to one topic. |
 | `--days N` | How far back to look for newly registered look-alike (typosquatting) domains. Default 30. | A recently registered look-alike is a likely phishing setup. Use a larger number for a first assessment and a smaller one for regular monitoring. |
+| `--company NAME` | Company name to look for on ransomware leak sites, in addition to the domain. | Leak sites often name the company ("Example Holdings") rather than its domain. Listings that only resemble the name are reported as leads to confirm, not as proof. |
 | `--max-hosts N` | Maximum number of addresses scanned for a subnet, or for a domain that resolves to many addresses. Default 256. | Protects against accidentally scanning a huge range. If the limit is hit, the report says only the first N hosts were scanned. |
 | `--parallel N`, `-p N` | Concurrency factor from 1 to 5. Default 1, which scans five addresses at a time; each step adds five more. | Higher values finish subnets faster but send more traffic at once and are more likely to hit rate limits on the free data sources. |
 | `--nmap-timeout N` | Seconds to wait for the nmap scan of each address. Default 300. | Hosts behind firewalls can make nmap very slow. Raise it to avoid cut-off scans; lower it to keep subnet scans moving. |
@@ -129,6 +130,7 @@ omnivision [options] target
 | `--censys-token TOKEN` | Censys personal access token (starts with `censys_`). Environment variable: `CENSYS_API_TOKEN`. | A second, independent view of open ports, plus the software behind each port and flags such as login pages, databases and remote access. |
 | `--virustotal-key KEY` | VirusTotal API key. Environment variable: `VIRUSTOTAL_API_KEY`. | Shows whether security vendors flag your domain as malicious. |
 | `--abusech-key KEY` | abuse.ch Auth-Key. Environment variable: `ABUSECH_AUTH_KEY`. | Checks URLhaus and ThreatFox for malware hosted on, or controlled from, your domain and each of its addresses. |
+| `--hibp-key KEY` | Have I Been Pwned API key. Environment variable: `HIBP_API_KEY`. | Adds the number of your email addresses found in breaches and the accounts found in infostealer logs. Works only for domains you have verified in your Have I Been Pwned dashboard. |
 | `--safebrowsing-key KEY` | Google Safe Browsing API key. Environment variable: `GOOGLE_SAFE_BROWSING_KEY`. | Shows whether browsers warn visitors away from your site. |
 
 **Other**
@@ -138,7 +140,7 @@ omnivision [options] target
 | `--version` | Prints the installed version and exits. | Useful when reporting a problem. |
 | `-h`, `--help` | Prints the built-in summary of all options and exits. | A quick reminder without opening this page. |
 
-Names accepted by `--skip`: `dns_security`, `email_security`, `dns_hardening`, `http_headers`, `web_security`, `certificate_logs`, `subdomains`, `cloud_exposure`, `reputation`, `domain_blacklists`, `registration`, `breaches`, `otx`, `typosquatting`, `ssl_cert`, `internetdb`, `blacklists`, `routing`, `nmap`.
+Names accepted by `--skip`: `dns_security`, `email_security`, `dns_hardening`, `http_headers`, `web_security`, `certificate_logs`, `subdomains`, `cloud_exposure`, `reputation`, `domain_blacklists`, `registration`, `breaches`, `leak_sites`, `otx`, `typosquatting`, `ssl_cert`, `internetdb`, `blacklists`, `routing`, `nmap`.
 
 Every key can be given in a `.env` file, as an environment variable, as a flag, or through `--prompt-api-keys`; see [Optional API keys](#optional-api-keys). Prefer the file or the prompt: a key typed as a flag is saved in your shell history. All keys are optional; a source without a key is simply skipped.
 
@@ -357,7 +359,8 @@ omnivision example.com --passive --no-progress || echo "scan failed"
 | Look-alike domains | Recently registered typosquatting domains | DNS, WHOIS |
 | Registration | Expiry date, registrar, transfer lock | RDAP |
 | Routing | Origin network and RPKI validity of each prefix | Team Cymru, RIPEstat |
-| Breaches | Public data breaches recorded for the domain | Have I Been Pwned |
+| Breaches | Public data breaches recorded for the domain. With a Have I Been Pwned key: how many of your email addresses appear in third-party breaches, and which accounts were captured by password-stealing malware (infostealer logs) | Have I Been Pwned |
+| Dark web exposure | Whether a ransomware group has listed your domain or company name on its leak site inside the Tor network | ransomware.live |
 
 How addresses are handled:
 
@@ -415,6 +418,7 @@ The file holds secrets. Do not commit or share it; `.gitignore` already excludes
 | `CENSYS_API_TOKEN` | `--censys-token` | Censys view of each address: open ports, the software behind them, and flags such as login pages, exposed databases and remote access. Create a personal access token in the Censys Platform; the older API ID and secret stopped working when Censys retired that API on 30 September 2026. Lookups are sent one at a time, as Censys requires |
 | `VIRUSTOTAL_API_KEY` | `--virustotal-key` | Which security vendors flag the domain as malicious or suspicious. Uses one lookup per scan |
 | `ABUSECH_AUTH_KEY` | `--abusech-key` | abuse.ch URLhaus (malware hosted on your domain or addresses) and ThreatFox (your domain or addresses recorded as botnet command servers or other malware infrastructure) |
+| `HIBP_API_KEY` | `--hibp-key` | Have I Been Pwned domain search: how many email addresses at your domain appear in breaches (counted per breach, addresses are not listed) and which accounts appear in infostealer logs. You must first add and verify the domain at haveibeenpwned.com/DomainSearch; infostealer logs need a Pro subscription. Without a key the tool still lists breaches of the domain itself |
 | `GOOGLE_SAFE_BROWSING_KEY` | `--safebrowsing-key` | Whether Google Safe Browsing flags the domain or any discovered subdomain, which makes browsers show a warning page. Only site-level listings are found: a listing for one specific page inside a site is not |
 
 ## External tools and prerequisites

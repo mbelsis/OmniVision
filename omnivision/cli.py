@@ -60,6 +60,8 @@ def build_parser() -> argparse.ArgumentParser:
                         help="Seconds to allow each external scanner (default: 900)")
     parser.add_argument("--skip", default="",
                         help="Comma-separated checks to skip, e.g. typosquatting,subdomains,nmap")
+    parser.add_argument("--company", default="", metavar="NAME",
+                        help="Company name to look for on ransomware leak sites, as well as the domain")
     parser.add_argument("--no-cache", action="store_true",
                         help="Do not cache downloaded threat feeds on disk")
     parser.add_argument("--env-file", default="", metavar="PATH",
@@ -76,6 +78,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--abusech-key", default="", help="abuse.ch Auth-Key for URLhaus (or ABUSECH_AUTH_KEY)")
     parser.add_argument("--safebrowsing-key", default="",
                         help="Google Safe Browsing API key (or GOOGLE_SAFE_BROWSING_KEY)")
+    parser.add_argument("--hibp-key", default="", help="Have I Been Pwned API key (or HIBP_API_KEY)")
     return parser
 
 
@@ -100,6 +103,7 @@ def prompt_for_api_keys(settings: Settings, ask=getpass.getpass) -> None:
         ("virustotal_api_key", "VirusTotal API key"),
         ("abusech_auth_key", "abuse.ch Auth-Key"),
         ("safebrowsing_api_key", "Google Safe Browsing API key"),
+        ("hibp_api_key", "Have I Been Pwned API key"),
     )
     for attribute, label in prompts:
         if not getattr(settings, attribute):
@@ -151,7 +155,9 @@ def build_settings(args: argparse.Namespace, env: Optional[Dict[str, str]] = Non
         virustotal_api_key=args.virustotal_key,
         abusech_auth_key=args.abusech_key,
         safebrowsing_api_key=args.safebrowsing_key,
+        hibp_api_key=args.hibp_key,
     )
+    settings.company = args.company.strip()
     settings.passive = args.passive
     settings.tools = parse_tools(args.tools)
     settings.tool_timeout = args.tool_timeout
