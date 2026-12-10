@@ -231,25 +231,101 @@ def test_otx_handles_null_fields_and_errors():
 
 # --- Censys -----------------------------------------------------------------
 
-def test_censys_requires_both_credentials():
+CENSYS = "https://api.platform.censys.io/v3/global/asset/host/"
+
+
+def censys_body(services=(), names=()):
+    return {"result": {"resource": {"ip": IP, "services": list(services), "dns": {"names": list(names)},
+                                    "location": {"country": "US"}, "autonomous_system": {"asn": 15133}}}}
+
+
+def test_censys_requires_a_token():
     session = FakeSession()
-    assert run(censys_lookup(session, IP, "id", ""))["skipped"]
-    assert run(censys_lookup(session, IP, "", "secret"))["skipped"]
-    assert session.calls == []
+    assert run(censys_lookup(session, IP, ""))["skipped"] and session.calls == []
 
 
-def test_censys_success_uses_basic_auth():
-    body = {"result": {"last_updated_at": "2026-06-01", "location": {"country": "GR"},
-                       "services": [{"port": 22, "service_name": "SSH", "transport_protocol": "TCP"}, "junk"]}}
-    session = FakeSession({"https://search.censys.io/api/v2/hosts/": FakeResponse(200, body)})
-    result = run(censys_lookup(session, IP, "id", "secret", **FAST))
-    assert result["found"] and result["last_updated"] == "2026-06-01"
-    assert result["services"] == [{"port": 22, "service_name": "SSH", "transport_protocol": "TCP"}]
-    assert session.calls[0]["headers"]["Authorization"] == "Basic aWQ6c2VjcmV0"   # id:secret
+def test_censys_success_uses_bearer_token_and_reads_the_platform_layout():
+    services = [
+        {"port": 443, "protocol": "HTTP", "transport_protocol": "tcp",
+         "software": [{"vendor": None, "product": None}, {"product": "http_server", "version": "2.4.49"}],
+         "labels": [{"value": "LOGIN_PAGE"}, "WEB_TECHNOLOGY"]},
+        {"port": 3306, "protocol": "MYSQL", "transport_protocol": "tcp", "labels": [{"value": "DATABASE"}]},
+        "broken",
+    ]
+    session = FakeSession({CENSYS: FakeResponse(200, censys_body(services, ["a.example.com"]))})
+    result = run(censys_lookup(session, IP, "censys_tok", **FAST))
+    assert session.calls[0]["url"] == CENSYS + IP
+    assert session.calls[0]["headers"]["Authorization"] == "Bearer censys_tok"
+    assert result["found"] and [s["port"] for s in result["services"]] == [443, 3306]
+    assert result["services"][0] == {"port": 443, "service_name": "HTTP", "transport_protocol": "tcp",
+                                     "software": "http_server 2.4.49", "labels": ["LOGIN_PAGE", "WEB_TECHNOLOGY"]}
+    assert result["hostnames"] == ["a.example.com"] and result["location"] == {"country": "US"}
 
 
-def test_censys_not_found_and_error():
-    session = FakeSession({"https://search.censys.io/": FakeResponse(404)})
-    assert run(censys_lookup(session, IP, "id", "secret", **FAST)) == {"ip": IP, "found": False, "services": []}
-    session = FakeSession({"https://search.censys.io/": FakeResponse(401)})
-    assert run(censys_lookup(session, IP, "id", "secret", **FAST))["error"] == "Censys API error: HTTP 401"
+def test_censys_empty_record_not_found_and_errors():
+    session = FakeSession({CENSYS: FakeResponse(200, censys_body())})
+    assert run(censys_lookup(session, IP, "t", **FAST))["found"] is False
+    session = FakeSession({CENSYS: FakeResponse(404)})
+    assert run(censys_lookup(session, IP, "t", **FAST)) == {"ip": IP, "found": False, "services": []}
+    session = FakeSession({CENSYS: FakeResponse(401, {"error": {"message": "Access credentials are invalid"}})})
+    assert "old API ID and secret no longer work" in run(censys_lookup(session, IP, "t", **FAST))["error"]
+    session = FakeSession({CENSYS: FakeResponse(403)})
+    assert run(censys_lookup(session, IP, "t", **FAST))["error"] == "Censys API error: HTTP 403"
+
+
+def test_censys_requests_take_turns_when_given_a_lock():
+    import asyncio
+
+    active = {"now": 0, "max": 0}
+
+    class SlowSession(FakeSession):
+        def get(self, url, **kwargs):
+            outer = super().get(url, **kwargs)
+
+            class Tracked:
+                async def __aenter__(self_inner):
+                    active["now"] += 1
+                    active["max"] = max(active["max"], active["now"])
+                    # Yield to other tasks (asyncio.sleep is stubbed out in this module).
+                    loop = asyncio.get_running_loop()
+                    turn = loop.create_future()
+                    loop.call_soon(turn.set_result, None)
+                    await turn
+                    return await outer.__aenter__()
+
+                async def __aexit__(self_inner, *exc):
+                    active["now"] -= 1
+                    return await outer.__aexit__(*exc)
+
+            return Tracked()
+
+    async def many(use_lock):
+        active.update(now=0, max=0)
+        session = SlowSession({CENSYS: FakeResponse(200, censys_body())})
+        lock = asyncio.Lock() if use_lock else None
+        await asyncio.gather(*(censys_lookup(session, f"93.184.216.{i}", "t", lock=lock, **FAST) for i in range(5)))
+        return active["max"]
+
+    assert run(many(True)) == 1
+    assert run(many(False)) > 1
+
+
+def test_censys_report_lines():
+    from omnivision.intel.censys import censys_lines
+
+    censys = {"services": [
+        {"port": 443, "software": "http_server", "labels": ["LOGIN_PAGE", "WEB_TECHNOLOGY"]},
+        {"port": 3306, "software": "mysql", "labels": ["DATABASE"]},
+        {"port": 2083, "software": "http_server", "labels": ["LOGIN_PAGE", "HOSTING_WEB_UI"]},
+        {"port": 53, "software": None}, {"port": 53, "software": None},
+        {"port": 500, "labels": ["VPN"]}, {"port": None}], "hostname_count": 100}
+    assert censys_lines(censys) == [
+        "Open Ports (Censys): 53, 443, 500, 2083, 3306",
+        "Software (Censys): http_server (443, 2083); mysql (3306)",
+        "  Database: port 3306",
+        "  Hosting control panel: port 2083",
+        "  Login page: port 443, 2083",
+        "  VPN: port 500",
+        "Other names on this address (Censys): 100+; it is shared with other sites",
+    ]
+    assert censys_lines({"services": []}) == [] and censys_lines({}) == []
