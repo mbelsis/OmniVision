@@ -1,0 +1,203 @@
+"""Runtime configuration: API keys, scan settings and risk weights.
+
+API keys are read from environment variables and can be overridden per run
+from the command line. Nothing secret lives in this file.
+"""
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field
+from typing import Dict, List, Mapping, Optional
+
+# Risk weights, addressed by dotted key (e.g. "dns_security.no_spf").
+RISK_WEIGHTS: Dict[str, object] = {
+    "ssl_expired": 25,
+    "ssl_expiring": 12,
+    "ssl_invalid": 20,
+    "weak_ciphers": 15,
+    "exposed_services": 20,
+    "known_vulnerabilities": 25,
+    "abuse_reports": 15,
+    "typosquatting": 15,
+    "dns_security": {
+        "no_spf": 20,
+        "no_dmarc": 20,
+        "weak_spf": 15,
+        "weak_dmarc": 15,
+        "single_nameserver": 10,
+    },
+    "cloud_exposure": {
+        "public_storage": 25,
+    },
+    "certificate_issues": {
+        "non_production_cert": 10,
+    },
+    "http_headers": {
+        "no_hsts": 10,
+        "no_clickjacking_protection": 5,
+        "no_content_type_options": 5,
+    },
+    "threat_intel": {
+        "otx_pulses": 15,
+        "malware": 25,
+        "phishing_listed": 40,
+        "malware_listed": 40,
+        "vendor_flagged": 25,
+    },
+    "vulnerabilities": {
+        "known_exploited": 40,
+        "high_epss": 20,
+        "end_of_life": 15,
+    },
+    "blacklists": {
+        "ip_dnsbl": 20,
+        "ip_drop": 30,
+        "botnet_c2": 40,
+        "compromised_host": 30,
+        "domain_dnsbl": 25,
+    },
+    "email_security": {
+        "spf_too_many_lookups": 10,
+        "weak_dkim_key": 15,
+        "no_mta_sts": 5,
+        "dmarc_partial": 5,
+        "no_starttls": 10,
+    },
+    "dns_hardening": {
+        "zone_transfer": 30,
+        "open_resolver": 15,
+        "no_dnssec": 5,
+        "no_caa": 5,
+        "ns_same_network": 5,
+    },
+    "subdomains": {
+        "takeover": 30,
+        "dangling_cname": 15,
+    },
+    "web_security": {
+        "no_https_redirect": 10,
+        "exposed_sensitive_file": 30,
+        "insecure_cookies": 5,
+        "version_disclosure": 5,
+        "no_csp": 5,
+    },
+    "tls": {
+        "deprecated_protocol": 15,
+        "weak_key": 15,
+        "weak_signature": 10,
+    },
+    "domain_registration": {
+        "expiring_soon": 25,
+        "expiring": 10,
+        "no_transfer_lock": 5,
+    },
+    "routing": {
+        "rpki_invalid": 20,
+        "no_rpki": 5,
+    },
+    "breaches": {
+        "recent_breach": 20,
+        "past_breach": 10,
+    },
+    "external_tools": {
+        "critical": 30,
+        "high": 20,
+        "medium": 10,
+        "low": 3,
+    },
+}
+
+# Services that should not normally be reachable from the internet.
+CRITICAL_SERVICES: Dict[int, str] = {
+    21: "FTP",
+    22: "SSH",
+    23: "Telnet",
+    445: "SMB",
+    1433: "MSSQL",
+    3306: "MySQL",
+    3389: "RDP",
+    5432: "PostgreSQL",
+    5900: "VNC",
+    6379: "Redis",
+    9200: "Elasticsearch",
+    27017: "MongoDB",
+}
+
+# (exclusive lower bound, level), checked in order.
+RISK_LEVELS = ((100, "CRITICAL"), (70, "HIGH"), (40, "MEDIUM"), (10, "LOW"))
+
+SEVERITY_ORDER = ("CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO")
+
+
+def get_weight(key: str, weights: Optional[Mapping[str, object]] = None) -> float:
+    """Return the weight for a dotted key, or 0 if the key is unknown."""
+    node: object = RISK_WEIGHTS if weights is None else weights
+    for part in key.split("."):
+        if not isinstance(node, Mapping) or part not in node:
+            return 0
+        node = node[part]
+    return node if isinstance(node, (int, float)) and not isinstance(node, bool) else 0
+
+
+@dataclass
+class Settings:
+    """Settings for one scan."""
+
+    shodan_api_key: str = ""
+    abuseipdb_api_key: str = ""
+    otx_api_key: str = ""
+    censys_api_id: str = ""
+    censys_api_secret: str = ""
+    virustotal_api_key: str = ""
+    abusech_auth_key: str = ""
+    safebrowsing_api_key: str = ""
+
+    # Passive mode sends nothing to the target beyond ordinary DNS and web requests.
+    passive: bool = False
+    # Docker-based scanners to run: any of "nuclei", "nikto", "zap", "testssl".
+    tools: List[str] = field(default_factory=list)
+    tool_timeout: float = 900.0
+    # Names of checks to leave out.
+    skip: List[str] = field(default_factory=list)
+    # Directory for cached threat feeds; None disables the on-disk cache.
+    cache_dir: Optional[str] = field(
+        default_factory=lambda: os.path.join(os.path.expanduser("~"), ".cache", "omnivision")
+    )
+    cache_ttl: float = 6 * 3600.0
+
+    nmap_args: List[str] = field(
+        default_factory=lambda: ["-Pn", "-sV", "--script=ssl-enum-ciphers"]
+    )
+    nmap_timeout: float = 300.0
+    request_timeout: float = 15.0
+    retry_attempts: int = 2
+    retry_delay: float = 3.0
+
+    max_hosts: int = 256
+    typosquat_days: int = 30
+    parallel_factor: int = 1
+    show_progress: bool = True
+
+    @classmethod
+    def from_env(cls, env: Optional[Mapping[str, str]] = None, **overrides) -> "Settings":
+        """Build settings from environment variables.
+
+        Keyword overrides win over the environment when they are not None
+        and not an empty string.
+        """
+        env = os.environ if env is None else env
+        values = {
+            "shodan_api_key": env.get("SHODAN_API_KEY", ""),
+            "abuseipdb_api_key": env.get("ABUSEIPDB_API_KEY", ""),
+            "otx_api_key": env.get("OTX_API_KEY", ""),
+            "censys_api_id": env.get("CENSYS_API_ID", ""),
+            "censys_api_secret": env.get("CENSYS_API_SECRET", ""),
+            "virustotal_api_key": env.get("VIRUSTOTAL_API_KEY", ""),
+            "abusech_auth_key": env.get("ABUSECH_AUTH_KEY", ""),
+            "safebrowsing_api_key": env.get("GOOGLE_SAFE_BROWSING_KEY", ""),
+        }
+        for name, value in overrides.items():
+            if value is None or value == "":
+                continue
+            values[name] = value
+        return cls(**values)

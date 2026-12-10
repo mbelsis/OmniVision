@@ -1,276 +1,329 @@
-# OmniVision: Multi-Perspective Network Reconnaissance Tool
+<p align="center">
+  <img src="assets/logo.svg" alt="OmniVision - external attack-surface scanner" width="560">
+</p>
 
-## Overview
+# OmniVision
 
-OmniVision is a comprehensive network reconnaissance and security assessment tool, inspired by the multi-faceted vision of a bee. Designed to provide a holistic view of network vulnerabilities and risks, this tool combines multiple scanning techniques and intelligence sources.
+OmniVision is an external attack-surface scanner. Point it at a domain, an IP address or a subnet and it reports what an outsider can learn about that perimeter: exposed services, known-exploited vulnerabilities, blacklist and phishing listings, email and DNS hardening gaps, subdomain takeover risks, exposed files, weak TLS and more. Findings are scored and grouped into a report a security lead can act on.
 
-## Key Features
+**Only scan systems you own or are authorized to test.** Active mode port-scans the target and probes its web, mail and DNS servers.
 
-- **Multi-target Analysis**: Scan domains, individual IPs, or entire subnets
-- **DNS Security Checks**: Verify SPF, DMARC, and other DNS security configurations
-- **SSL/TLS Assessment**: Evaluate certificate validity and cipher strength
-- **Port Scanning**: Identify open ports and potentially vulnerable services
-- **Cloud Exposure Detection**: Discover exposed cloud assets (S3 buckets, Azure blobs, etc.)
-- **Typosquatting Detection**: Find similar domains that could be used for phishing
-- **Threat Intelligence Integration**: Check targets against known threat databases
-- **Risk Scoring**: Quantify security risks with weighted scoring system
-- **Multiple Output Formats**: Generate reports in text, HTML, or CSV formats
-- **Progress Tracking**: Visual feedback for long-running operations
-- **Parallel Processing**: Configurable concurrent operations for faster scanning
+## Install
 
+Requires Python 3.9 or newer.
 
-
-## Support This Project
-
-If you enjoy using this app, why not [![Buy Me a Coffee](https://www.buymeacoffee.com/assets/img/custom_images/yellow_img.png)](https://buymeacoffee.com/mbelsis)
-
-
-
-
-## File Structure and Modules
-
-### Main Script Files
-
-- `external_recon_risk_enhanced.py` - Main script with all features and enhancements
-
-### Module Files
-
-- `dns_checks.py` - DNS security configuration checks (SPF, DMARC, MX records)
-- `cert_checks.py` - Certificate transparency log checks
-- `cloud_checks.py` - Cloud asset exposure detection
-- `cloudflare_checks.py` - Cloudflare-specific security checks
-- `typosquatting.py` - Typosquatting domain detection
-
-### Configuration Files
-
-- `config.py` - Original configuration file
-
-### Documentation Files
-
-- `debugging_report.md` - Detailed report of issues found and fixes implemented
-- `ssl_compatibility_changes.md` - Documentation of changes made for SSL compatibility
-- `ssl_installation_instructions.md` - Instructions for resolving SSL issues
-
-## Requirements and Dependencies
-
-### Core Dependencies
-
-```
-aiohttp>=3.8.0
-shodan>=1.28.0
-requests>=2.28.0
-typing-extensions>=4.5.0
-python-dateutil>=2.8.2
-asyncio>=3.4.3
-python-whois>=0.8.0
-dnspython>=2.3.0
-tld>=0.13
-idna>=3.4
-chardet>=5.1.0
-tqdm>=4.65.0
-ipaddress>=1.0.23
-argparse>=1.4.0
+```bash
+python -m venv .venv
+.venv/bin/pip install -e .          # installs the `omnivision` command
 ```
 
-### SSL-Related Dependencies
+Optional extras:
 
-```
-pyOpenSSL>=23.2.0
-cryptography>=41.0.5
-certifi>=2023.7.22
-urllib3>=2.0.0
-```
-
-### External Tools
-
-- **Nmap**: Required for port scanning functionality
-
-### API Keys (Optional)
-
-The following API keys enhance functionality but are not strictly required:
-- Shodan API key
-- AbuseIPDB API key
-- AlienVault OTX API key
-- Censys API credentials
-
-## Installation
-
-### Standard Installation
-
-1. Clone the repository:
-   ```bash
-   git clone https://github.com/yourusername/external-recon-risk.git
-   cd external-recon-risk
-   ```
-
-2. Install dependencies:
-   ```bash
-   pip install -r requirements.txt
-   ```
-
-3. Install Nmap (if not already installed):
-   - **Linux**: 
-     ```bash
-     sudo apt-get update
-     sudo apt-get install nmap
-     ```
-   - **macOS**: 
-     ```bash
-     brew install nmap
-     ```
-   - **Windows**: 
-     1. Download the installer from [nmap.org](https://nmap.org/download.html)
-     2. Run the installer and follow the installation wizard
-     3. **Important**: Add Nmap to your system PATH during installation
-        - During installation, check the option to add Nmap to the PATH
-        - Alternatively, manually add `C:\Program Files\Nmap` or `C:\Program Files (x86)\Nmap` to your system PATH
-     4. Verify installation by opening Command Prompt and running:
-        ```
-        nmap -V
-        ```
-
-### SSL Installation on Windows/Anaconda
-
-If you encounter SSL-related errors on Windows, especially with Anaconda:
-
-1. Install OpenSSL through conda:
-   ```bash
-   conda install -c anaconda openssl
-   ```
-
-2. If errors persist, set environment variables:
-   ```bash
-   set SSL_CERT_FILE=%CONDA_PREFIX%\Library\ssl\cert.pem
-   set SSL_CERT_DIR=%CONDA_PREFIX%\Library\ssl\certs
-   ```
-
-3. Alternatively, use the SSL-compatible version of the script (`external_recon_risk_no_ssl.py`)
-
-For detailed SSL troubleshooting, refer to the `ssl_installation_instructions.md` file.
+- **nmap** on the `PATH` for port and service scanning.
+- **Docker** for the external scanners (`--tools`).
 
 ## Usage
 
-### Basic Usage
-
 ```bash
-python external_recon_risk_enhanced.py example.com
+omnivision example.com                      # full active scan of a domain
+omnivision example.com --passive            # third-party data and DNS only; nothing intrusive
+omnivision 203.0.113.10                     # a single address
+omnivision 203.0.113.0/24 --max-hosts 64    # a subnet
+omnivision example.com --tools nuclei,zap   # add Docker-based vulnerability scanners
+omnivision example.com -o all --output-dir reports
+python -m omnivision example.com            # same as the `omnivision` command
 ```
 
-### Scan Options
+Raw JSON is always saved. `--output` adds `text` (default), `html`, `csv` or `all`.
 
-```bash
-# Scan a domain with verbose output
-python external_recon_risk_enhanced.py example.com --verbose
+Exit codes: `0` success, `1` scan failed, `2` bad arguments, `130` interrupted.
 
-# Scan an IP address
-python external_recon_risk_enhanced.py 192.168.1.1
+### Options
 
-# Scan a subnet (limited to 100 hosts)
-python external_recon_risk_enhanced.py 192.168.1.0/24 --max-hosts 100
+| Option | Purpose |
+| --- | --- |
+| `--passive` | No port scan, zone-transfer attempt, SMTP probe, sensitive-file probing or external scanners |
+| `--tools LIST` | Docker scanners to run against a domain: `nuclei`, `nikto`, `zap`, `testssl`, or `all` |
+| `--tool-timeout N` | Seconds allowed per external scanner (default 900) |
+| `--skip LIST` | Checks to leave out (names below) |
+| `--days N` | Look-back window for newly registered look-alike domains (default 30) |
+| `--max-hosts N` | Cap on hosts scanned in a subnet (default 256) |
+| `--parallel N` | Concurrency factor 1-5 |
+| `--nmap-timeout N` | Seconds per nmap scan (default 300) |
+| `--no-cache` | Do not cache threat feeds in `~/.cache/omnivision` |
+| `--no-progress` | Disable progress bars |
+| `-v`, `-vv` | Progress or debug logging |
 
-# Look back 60 days for typosquatting domains
-python external_recon_risk_enhanced.py example.com --days 60
+Names accepted by `--skip`: `dns_security`, `email_security`, `dns_hardening`, `http_headers`, `web_security`, `certificate_logs`, `subdomains`, `cloud_exposure`, `reputation`, `domain_blacklists`, `registration`, `breaches`, `otx`, `typosquatting`, `ssl_cert`, `internetdb`, `blacklists`, `routing`, `nmap`.
+
+## Examples
+
+The outputs below are abridged from real runs. Results depend on the target and on the day, so yours will differ.
+
+### 1. Passive review of a domain
+
+Nothing intrusive is sent to the target: only DNS queries, ordinary web requests and third-party data.
+
+```console
+$ omnivision example.com --passive
+Starting reconnaissance on example.com...
+
+Analysis complete. Risk level: MEDIUM
+Found 14 findings.
+
+Results saved to:
+  - recon_example_com_20261210_073225.json
+  - recon_example_com_20261210_073225.txt
 ```
 
-### Output Options
+The text report opens with the score and a per-category breakdown:
 
-```bash
-# Generate HTML report
-python external_recon_risk_enhanced.py example.com --output html
-
-# Generate CSV findings
-python external_recon_risk_enhanced.py example.com --output csv
-
-# Generate all report formats
-python external_recon_risk_enhanced.py example.com --output all
-```
-
-### Performance Options
-
-```bash
-# Increase parallel processing (1-5)
-python external_recon_risk_enhanced.py example.com --parallel 3
-
-# Disable progress bars
-python external_recon_risk_enhanced.py example.com --no-progress
-```
-
-### API Key Configuration
-
-```bash
-# Provide API keys via command line
-python external_recon_risk_enhanced.py example.com --shodan-key YOUR_KEY --abuseipdb-key YOUR_KEY
-
-# Or set environment variables
-export SHODAN_API_KEY=your_key
-export ABUSEIPDB_API_KEY=your_key
-export OTX_API_KEY=your_key
-export CENSYS_API_ID=your_id
-export CENSYS_API_SECRET=your_secret
-```
-
-## Output Examples
-
-### Risk Levels
-
-The tool assigns one of the following risk levels based on the calculated risk score:
-- **CRITICAL**: Score > 100
-- **HIGH**: Score > 70
-- **MEDIUM**: Score > 40
-- **LOW**: Score > 10
-- **INFO**: Score ≤ 10
-
-### Sample Output
-
-```
+```text
 ==================================================
 EXTERNAL RECONNAISSANCE REPORT FOR example.com
 ==================================================
-Scan Time: 2025-04-09 08:17:51
 Target Type: DOMAIN
 Risk Level: MEDIUM
-Risk Score: 45
+Risk Score: 65
+
+WARNING: Target appears to be behind a CDN
+CDN Provider: Cloudflare
+
+RISK BY CATEGORY
+--------------------------------------------------
+  Cloud Storage                    MEDIUM      5 findings  score 25
+  HTTP Security Headers            MEDIUM      3 findings  score 20
+  Web Security                     MEDIUM      4 findings  score 15
+  DNS Hardening                    LOW         1 findings  score 5
 
 FINDINGS SUMMARY
 --------------------------------------------------
-HIGH Severity Findings:
-  1. [Email Security] No DMARC record found
-  2. [Vulnerabilities] Found 2 known vulnerabilities for 192.168.1.1
-
 MEDIUM Severity Findings:
-  1. [Email Security] SPF record exists but does not end with a strict or soft fail directive
-  2. [Exposed Services] Critical service SSH exposed on port 22
+  1. [HTTP Security Headers] HSTS not enabled, potential SSL/TLS downgrade risk
+  2. [Web Security] http://example.com/ does not redirect to HTTPS (status 200)
+  3. [Cloud Storage] A publicly listable Google Cloud Storage bucket named 'example-com' exists; confirm whether it is yours
 
-IP DETAILS
+LOW Severity Findings:
+  1. [DNS Hardening] No CAA record for example.com; any certificate authority may issue certificates for it
+  2. [Web Security] No Content-Security-Policy header
+```
+
+Then one section per check:
+
+```text
+IP: 104.20.23.154
+  Open Ports (InternetDB): 80, 443, 2052, 2053, 8080, 8443
+  Tags: cdn
+  Network: 104.20.16.0/20 - AS13335 (CLOUDFLARENET - Cloudflare, Inc., US) - RPKI: valid
+  DNS Blocklists: clean (8 checked)
+  Port Scan: Port scan skipped
+
+EMAIL HARDENING
 --------------------------------------------------
-IP: 192.168.1.1
-  Organization: Example Organization
-  Country: United States
-  City: New York
-  Open Ports: 22, 80, 443
-  Services:
-    22/tcp - ssh OpenSSH 8.2p1 (protocol 2.0)
-    80/tcp - http nginx 1.18.0
-    443/tcp - ssl/http nginx 1.18.0
+SPF DNS lookups: 0 (limit 10)
+DMARC policy: reject
+DKIM: wildcard record with an empty key (the domain declares it signs no mail)
+
+DNS HARDENING
+--------------------------------------------------
+DNSSEC: enabled
+CAA: no records
+Nameserver spread: 6 addresses in 6 networks
+
+PHISHING AND MALWARE REPUTATION
+--------------------------------------------------
+OpenPhish: not listed
+Not checked (no API key): urlhaus, virustotal, safebrowsing
+
+DOMAIN REGISTRATION
+--------------------------------------------------
+Registrar: RESERVED-Internet Assigned Numbers Authority
+Expires: 2027-08-13
+Status: client delete prohibited, client transfer prohibited, client update prohibited
 
 RECOMMENDATIONS
 --------------------------------------------------
-1. Implement a DMARC record with at least a quarantine policy
-2. Implement a proper SPF record with a strict policy (-all)
-3. Patch systems to address known vulnerabilities
-4. Restrict access to critical services using firewalls
-5. Regularly monitor for new vulnerabilities and security issues
+1. Publish CAA records naming the certificate authorities you use
+2. Redirect all HTTP traffic to HTTPS
 ```
 
-## Contributing
+### 2. Full active scan of a host with known problems
 
-Contributions are welcome! Please feel free to submit a Pull Request.
+Active mode adds the port scan, sensitive-file probing, mail-server and nameserver probes. This run is against `scanme.nmap.org`, a host the Nmap project provides for testing.
+
+```console
+$ omnivision scanme.nmap.org --skip typosquatting -o all --output-dir reports
+```
+
+```text
+Risk Level: CRITICAL
+Risk Score: 110
+
+HIGH Severity Findings:
+  1. [Vulnerabilities] 45.33.32.156 has 26 vulnerabilities with a high probability of exploitation (EPSS >= 50%): CVE-2013-5704, CVE-2014-0226, CVE-2015-3183 and 23 more
+  2. [Vulnerabilities] Found 138 known vulnerabilities for 45.33.32.156
+
+MEDIUM Severity Findings:
+  1. [Exposed Services] Critical service SSH exposed on 45.33.32.156 port 22 (seen by InternetDB)
+
+LOW Severity Findings:
+  1. [DNS Hardening] DNSSEC is not enabled for nmap.org; DNS answers can be forged
+
+DNS HARDENING
+--------------------------------------------------
+DNSSEC: not enabled
+CAA: 0 issue "letsencrypt.org"
+Zone transfer: refused by all nameservers
+Open recursion: none
+Wildcard DNS: yes (every subdomain resolves)
+```
+
+`-o all` writes four files: the raw `.json`, the `.txt` report, a styled `.html` report and a `_findings.csv` with one row per finding for spreadsheets or ticketing.
+
+### 3. What a badly exposed web server looks like
+
+Findings from a deliberately misconfigured test server (the hostname is a placeholder):
+
+```text
+CRITICAL Severity Findings:
+  1. [Web Security] Exposed Git repository: https://shop.example.com/.git/HEAD
+  2. [Web Security] Exposed environment file with secrets: https://shop.example.com/.env
+
+HIGH Severity Findings:
+  1. [Web Security] Exposed phpinfo() output: https://shop.example.com/phpinfo.php
+  2. [SSL Certificate] Certificate uses a weak 1024-bit RSA key
+
+MEDIUM Severity Findings:
+  1. [SSL Certificate] Certificate is signed with the broken SHA1 algorithm
+  2. [SSL Certificate] Server still accepts deprecated protocols: TLSv1, TLSv1.1
+  3. [SSL Configuration] Weak TLS cipher suites offered on port 443 (weakest grade F)
+
+LOW Severity Findings:
+  1. [Web Security] Cookies set without security attributes: PHPSESSID (missing HttpOnly, SameSite)
+  2. [Web Security] Response headers disclose software versions: Server: nginx/1.31.8; x-powered-by: PHP/5.6.40
+```
+
+Exposed files are confirmed by their content, not by the status code, so a site that answers `200` to every path does not produce false alarms.
+
+### 4. Adding the Docker scanners
+
+```console
+$ omnivision shop.example.com --tools nuclei,zap --tool-timeout 600
+```
+
+Each tool gets its own report section and its issues join the findings list:
+
+```text
+EXTERNAL SCANNER: NUCLEI
+--------------------------------------------------
+Result: 3 high, 1 medium
+
+EXTERNAL SCANNER: ZAP
+--------------------------------------------------
+Result: 2 high, 2 medium, 10 low, 1 info
+
+HIGH Severity Findings:
+  1. [Web Vulnerability (Nuclei)] Generic Env File Disclosure (https://shop.example.com/.env)
+  2. [Web Vulnerability (OWASP ZAP)] PHP Version with Known Vulnerabilities (1 instances)
+MEDIUM Severity Findings:
+  1. [Web Vulnerability (Nuclei)] Git Configuration - Detect (https://shop.example.com/.git/config)
+  2. [Web Vulnerability (OWASP ZAP)] Content Security Policy (CSP) Header Not Set (3 instances)
+```
+
+The first Nuclei run downloads its templates and takes several minutes; later runs reuse them.
+
+### 5. More command lines
+
+```bash
+# A subnet, port scan only on the first 32 hosts, faster
+omnivision 203.0.113.0/24 --max-hosts 32 --parallel 3
+
+# With API keys from the environment
+export SHODAN_API_KEY=... VIRUSTOTAL_API_KEY=...
+omnivision example.com --passive -o html
+
+# Just the email and DNS posture
+omnivision example.com --passive --skip typosquatting,subdomains,cloud_exposure,certificate_logs,web_security,http_headers
+
+# Use the exit code in a script
+omnivision example.com --passive --no-progress || echo "scan failed"
+```
+
+## What it checks
+
+### Works with no API keys
+
+| Area | Checks | Source |
+| --- | --- | --- |
+| Exposed services | Open ports, service versions, weak TLS ciphers | nmap, Shodan InternetDB |
+| Vulnerabilities | CVEs per host, which are actively exploited, which are likely to be | InternetDB, CISA KEV, FIRST EPSS |
+| IP blacklists | DNS blocklists, hijacked networks, botnet C2, compromised hosts, Tor exits | SpamCop, Barracuda, PSBL, UCEPROTECT, DroneBL and others; Spamhaus DROP, Feodo Tracker, Emerging Threats |
+| Phishing listings | Whether your own domain hosts listed phishing URLs | OpenPhish |
+| Domain blacklists | Domain reputation blocklists | Spamhaus DBL, SURBL, URIBL |
+| Email hardening | SPF (including the 10-lookup limit), DMARC policy and gaps, DKIM key strength, MTA-STS, TLS-RPT, BIMI, STARTTLS on mail servers | DNS, SMTP |
+| DNS hardening | DNSSEC, CAA, nameserver diversity, open zone transfer, open recursion, wildcard DNS | DNS |
+| Subdomains | Discovery from certificate logs and common names; dangling CNAMEs and takeover-prone services | crt.sh, DNS |
+| Web exposure | Exposed `.git`, `.env`, backups, credentials files; cookie flags; version disclosure; CSP; HTTPS redirect; `security.txt` | HTTP |
+| HTTP headers | HSTS, clickjacking and content-type protections, CDN detection | HTTP |
+| TLS | Expiry, trust, hostname match, key size, signature algorithm, deprecated protocol versions | Direct handshake |
+| Certificates | Recent and non-production certificates issued for the domain | crt.sh |
+| Cloud | Public storage buckets and public code organizations named after the domain | AWS, Azure, GCP, GitHub |
+| Look-alike domains | Recently registered typosquatting domains | DNS, WHOIS |
+| Registration | Expiry date, registrar, transfer lock | RDAP |
+| Routing | Origin network and RPKI validity of each prefix | Team Cymru, RIPEstat |
+| Breaches | Public data breaches recorded for the domain | Have I Been Pwned |
+
+### Optional API keys
+
+Set these as environment variables, pass the matching flag, or use `--prompt-api-keys`.
+
+| Variable | Flag | Adds |
+| --- | --- | --- |
+| `SHODAN_API_KEY` | `--shodan-key` | Full Shodan host data |
+| `ABUSEIPDB_API_KEY` | `--abuseipdb-key` | Abuse confidence score per IP |
+| `OTX_API_KEY` | `--otx-key` | AlienVault OTX threat pulses |
+| `CENSYS_API_ID`, `CENSYS_API_SECRET` | `--censys-id`, `--censys-secret` | Censys host data |
+| `VIRUSTOTAL_API_KEY` | `--virustotal-key` | Vendor detections for the domain |
+| `ABUSECH_AUTH_KEY` | `--abusech-key` | URLhaus malware-hosting listings |
+| `GOOGLE_SAFE_BROWSING_KEY` | `--safebrowsing-key` | Google Safe Browsing status |
+
+### External scanners
+
+`--tools` runs these from their official Docker images and folds the results into the report. They are intrusive and can take several minutes each. Images are pulled on first use.
+
+| Tool | Finds |
+| --- | --- |
+| `nuclei` | Known vulnerabilities and misconfigurations from community templates |
+| `nikto` | Web server misconfigurations and dangerous files |
+| `zap` | OWASP ZAP baseline scan (passive web application issues) |
+| `testssl` | In-depth TLS configuration review |
+
+## Reports
+
+Each report has a risk level and score, a per-category breakdown, findings by severity, per-IP details, one section per check, and recommendations. Severity levels are CRITICAL, HIGH, MEDIUM, LOW and INFO. Scoring weights live in `omnivision/config.py`.
+
+## Development
+
+```bash
+.venv/bin/pip install -r requirements-dev.txt
+.venv/bin/python -m pytest -q
+```
+
+The test suite makes no network connections; an automatic fixture blocks sockets.
+
+Layout:
+
+```
+omnivision/
+  cli.py            command line
+  scanner.py        orchestration and scoring
+  config.py         settings and risk weights
+  checks/           checks that touch the target (DNS, email, web, TLS, nmap, scanners)
+  intel/            third-party data sources
+  reports/          text, HTML and CSV output
+tests/
+```
 
 ## License
 
-This project is licensed under the MIT License - see the LICENSE file for details.
-
-## Acknowledgments
-
-- This tool utilizes various security APIs and open-source tools
-- Special thanks to the security community for their continuous research and tools
+See [LICENSE.md](LICENSE.md).

@@ -1,0 +1,19 @@
+.DS_Store
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+.pytest_cache/
+.coverage
+htmlcov/
+.env
+
+# Scan output
+recon_*.json
+recon_*.txt
+recon_*.html
+recon_*_findings.csv
+/reports/
