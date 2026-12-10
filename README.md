@@ -63,23 +63,65 @@ Raw JSON is always saved. `--output` adds `text` (default), `html`, `csv` or `al
 
 Exit codes: `0` success, `1` scan failed, `2` bad arguments, `130` interrupted.
 
-### Options
+### Command reference
 
-| Option | Purpose |
-| --- | --- |
-| `--passive` | No port scan, zone-transfer attempt, SMTP probe, sensitive-file probing or external scanners |
-| `--tools LIST` | Docker scanners to run against a domain: `nuclei`, `nikto`, `zap`, `testssl`, or `all` |
-| `--tool-timeout N` | Seconds allowed per external scanner (default 900) |
-| `--skip LIST` | Checks to leave out (names below) |
-| `--days N` | Look-back window for newly registered look-alike domains (default 30) |
-| `--max-hosts N` | Cap on hosts scanned in a subnet (default 256) |
-| `--parallel N` | Concurrency factor 1-5 |
-| `--nmap-timeout N` | Seconds per nmap scan (default 300) |
-| `--no-cache` | Do not cache threat feeds in `~/.cache/omnivision` |
-| `--no-progress` | Disable progress bars |
-| `-v`, `-vv` | Progress or debug logging |
+```text
+omnivision [options] target
+```
+
+
+**Target**
+
+| Parameter | What it does | Why you would use it |
+| --- | --- | --- |
+| `target` | The domain (`example.com`), IP address (`203.0.113.10`) or subnet (`203.0.113.0/24`) to assess. Required. | A domain gets the full set of checks (DNS, email, web, certificates, subdomains and its IP addresses). An IP or subnet gets only the per-address checks. |
+
+**Scan behaviour**
+
+| Parameter | What it does | Why you would use it |
+| --- | --- | --- |
+| `--passive` | Turns off everything intrusive: the nmap port scan, zone-transfer and open-resolver tests, the mail-server STARTTLS probe, sensitive-file probing, deprecated-TLS probing and the Docker scanners. | Use it for a first look, for frequent monitoring, or when you must not send unusual traffic to the target. Results then rely on DNS, ordinary web requests and third-party data. |
+| `--tools LIST` | Runs Docker-based scanners against a domain target. Comma-separated: `nuclei`, `nikto`, `zap`, `testssl`, or `all`. Cannot be combined with `--passive`. | They find web and TLS vulnerabilities the built-in checks do not look for. They are off by default because they are intrusive, slow and need Docker. |
+| `--tool-timeout N` | Seconds allowed for each Docker scanner. Default 900. | Raise it for large sites or for the first run, when the image download counts against this time. Lower it to cap how long a scan can take. |
+| `--skip LIST` | Leaves out the named checks. Comma-separated; the accepted names are listed below this table. | Speeds up a scan, avoids a slow or irrelevant check (typosquatting is the slowest), or narrows the report to one topic. |
+| `--days N` | How far back to look for newly registered look-alike (typosquatting) domains. Default 30. | A recently registered look-alike is a likely phishing setup. Use a larger number for a first assessment and a smaller one for regular monitoring. |
+| `--max-hosts N` | Maximum number of addresses scanned for a subnet, or for a domain that resolves to many addresses. Default 256. | Protects against accidentally scanning a huge range. If the limit is hit, the report says only the first N hosts were scanned. |
+| `--parallel N`, `-p N` | Concurrency factor from 1 to 5. Default 1, which scans five addresses at a time; each step adds five more. | Higher values finish subnets faster but send more traffic at once and are more likely to hit rate limits on the free data sources. |
+| `--nmap-timeout N` | Seconds to wait for the nmap scan of each address. Default 300. | Hosts behind firewalls can make nmap very slow. Raise it to avoid cut-off scans; lower it to keep subnet scans moving. |
+
+**Output**
+
+| Parameter | What it does | Why you would use it |
+| --- | --- | --- |
+| `--output FORMAT`, `-o FORMAT` | Report format: `text` (default), `html`, `csv` or `all`. The raw JSON is always saved as well. | `text` for reading in a terminal, `html` for sharing with management, `csv` for spreadsheets and ticketing, JSON for automation. |
+| `--output-dir DIR` | Folder where report files are written. Default: the current folder. Created if missing. | Keeps reports in one place instead of wherever the command happened to be run. |
+| `--verbose`, `-v`, `-vv` | `-v` prints progress messages; `-vv` prints debug detail, including every failed lookup. | Use it to see what the scan is doing or to work out why a check returned an error. |
+| `--no-progress` | Hides the progress bars. | Needed for clean output in scripts, scheduled jobs and log files. |
+| `--no-cache` | Does not store downloaded threat feeds on disk. | By default, feeds such as CISA KEV and Spamhaus DROP are kept in `~/.cache/omnivision` for six hours, so repeat scans are faster and gentler on the providers. Use this flag to force fresh data or to leave nothing on disk. |
+
+**API keys**
+
+| Parameter | What it does | Why you would use it |
+| --- | --- | --- |
+| `--prompt-api-keys` | Asks for each API key that is not already set. What you type is not shown. | The safest way to supply keys by hand: they do not end up in your shell history. |
+| `--shodan-key KEY` | Shodan API key. Environment variable: `SHODAN_API_KEY`. | Adds full Shodan host data. Without it, the free keyless InternetDB still provides ports and CVEs. |
+| `--abuseipdb-key KEY` | AbuseIPDB API key. Environment variable: `ABUSEIPDB_API_KEY`. | Adds an abuse confidence score for each IP address, based on reports from other networks. |
+| `--otx-key KEY` | AlienVault OTX API key. Environment variable: `OTX_API_KEY`. | Shows whether the domain appears in community threat reports. |
+| `--censys-id ID`, `--censys-secret SECRET` | Censys API credentials; both are required. Environment variables: `CENSYS_API_ID`, `CENSYS_API_SECRET`. | A second, independent view of open ports and services. |
+| `--virustotal-key KEY` | VirusTotal API key. Environment variable: `VIRUSTOTAL_API_KEY`. | Shows whether security vendors flag your domain as malicious. |
+| `--abusech-key KEY` | abuse.ch Auth-Key. Environment variable: `ABUSECH_AUTH_KEY`. | Checks URLhaus for malware hosted on your domain. |
+| `--safebrowsing-key KEY` | Google Safe Browsing API key. Environment variable: `GOOGLE_SAFE_BROWSING_KEY`. | Shows whether browsers warn visitors away from your site. |
+
+**Other**
+
+| Parameter | What it does | Why you would use it |
+| --- | --- | --- |
+| `--version` | Prints the installed version and exits. | Useful when reporting a problem. |
+| `-h`, `--help` | Prints the built-in summary of all options and exits. | A quick reminder without opening this page. |
 
 Names accepted by `--skip`: `dns_security`, `email_security`, `dns_hardening`, `http_headers`, `web_security`, `certificate_logs`, `subdomains`, `cloud_exposure`, `reputation`, `domain_blacklists`, `registration`, `breaches`, `otx`, `typosquatting`, `ssl_cert`, `internetdb`, `blacklists`, `routing`, `nmap`.
+
+Every key can be given as a flag, as an environment variable, or through `--prompt-api-keys`. Prefer the environment variable or the prompt: a key typed as a flag is saved in your shell history. All keys are optional; a source without a key is simply skipped.
 
 ## Examples
 
