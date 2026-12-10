@@ -31,6 +31,24 @@ Notes:
 - Do not skip the `pip` upgrade. The `pip` bundled with older Pythons (for example the one shipped with macOS) is too old for this install and fails with `File "setup.py" or "setup.cfg" not found`.
 - The `omnivision` command exists only while the environment is activated. In a new terminal, run `source .venv/bin/activate` again, or call it directly as `.venv/bin/omnivision`.
 
+### Add your API keys (optional)
+
+OmniVision works without any API keys. If you have some, put them in a `.env` file once and they are used on every run:
+
+```bash
+cp .env.example .env
+chmod 600 .env
+```
+
+Open `.env` in an editor and fill in the keys you have, one per line, for example `SHODAN_API_KEY=your-key`. Leave the rest empty. Then check that the file is picked up:
+
+```console
+$ omnivision example.com --passive -v
+... INFO - Loaded 1 API key(s) from /path/to/OmniVision/.env
+```
+
+The file is found when you run the command from the folder that contains it. To use the same keys from any folder, keep it at `~/.config/omnivision/.env` instead. Full details, including the list of key names and where to get them, are under [Optional API keys](#optional-api-keys).
+
 ### Make the command permanent
 
 To run `omnivision` from any folder and any new terminal without activating the environment, add an alias to your shell profile. Replace `pathto` with the location of your clone:
@@ -383,7 +401,7 @@ The file holds secrets. Do not commit or share it; `.gitignore` already excludes
 
 | Variable | Flag | Adds |
 | --- | --- | --- |
-| `SHODAN_API_KEY` | `--shodan-key` | Full Shodan host data |
+| `SHODAN_API_KEY` | `--shodan-key` | Full Shodan host data: organization, country, operating system and Shodan's own port and vulnerability records |
 | `ABUSEIPDB_API_KEY` | `--abuseipdb-key` | Abuse confidence score per IP |
 | `OTX_API_KEY` | `--otx-key` | AlienVault OTX threat pulses |
 | `CENSYS_API_ID`, `CENSYS_API_SECRET` | `--censys-id`, `--censys-secret` | Censys host data |
