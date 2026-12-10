@@ -6,7 +6,10 @@
 
 OmniVision is an external attack-surface scanner. Point it at a domain, an IP address or a subnet and it reports what an outsider can learn about that perimeter: exposed services, known-exploited vulnerabilities, blacklist and phishing listings, email and DNS hardening gaps, subdomain takeover risks, exposed files, weak TLS and more. Findings are scored and grouped into a report a security lead can act on.
 
-**Only scan systems you own or are authorized to test.** Active mode port-scans the target and probes its web, mail and DNS servers.
+> [!WARNING]
+> **Authorized use only.** Use OmniVision only against domains and IP addresses that you own, or for which you have explicit authorization from the owner to perform this kind of security testing. Active mode port-scans the target and probes its web, mail and DNS servers; scanning systems without permission may be illegal.
+>
+> **No warranty.** This tool is provided "as is", without warranties of any kind. The author accepts no responsibility or liability for how it is used, for the accuracy of its results, or for any damage or loss arising from its use. You alone are responsible for what you scan.
 
 ## Install
 
@@ -324,6 +327,8 @@ omnivision/
 tests/
 ```
 
-## License
+## License and disclaimer
 
-See [LICENSE.md](LICENSE.md).
+OmniVision is open source software released under the [MIT License](LICENSE): you may use, copy, modify and redistribute it freely, including commercially.
+
+It is provided "as is", without warranty of any kind, and the author is not responsible or liable for any use of it or for any consequences of that use. Use it only against domains and IP addresses that you own or that you have explicit authorization from the owner to test.
