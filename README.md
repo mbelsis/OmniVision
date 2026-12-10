@@ -413,7 +413,7 @@ The file holds secrets. Do not commit or share it; `.gitignore` already excludes
 | `CENSYS_API_ID`, `CENSYS_API_SECRET` | `--censys-id`, `--censys-secret` | Censys host data |
 | `VIRUSTOTAL_API_KEY` | `--virustotal-key` | Vendor detections for the domain |
 | `ABUSECH_AUTH_KEY` | `--abusech-key` | abuse.ch URLhaus (malware hosted on your domain or addresses) and ThreatFox (your domain or addresses recorded as botnet command servers or other malware infrastructure) |
-| `GOOGLE_SAFE_BROWSING_KEY` | `--safebrowsing-key` | Google Safe Browsing status |
+| `GOOGLE_SAFE_BROWSING_KEY` | `--safebrowsing-key` | Whether Google Safe Browsing flags the domain or any discovered subdomain, which makes browsers show a warning page. Only site-level listings are found: a listing for one specific page inside a site is not |
 
 ## External tools and prerequisites
 

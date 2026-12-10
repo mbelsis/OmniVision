@@ -21,7 +21,7 @@ from .intel.blocklists import IpFeeds, check_domain_dnsbl, check_ip_blacklists
 from .intel.hibp import check_breaches
 from .intel.internetdb import internetdb_findings, internetdb_lookup
 from .intel.rdap import check_domain_registration
-from .intel.reputation import check_domain_reputation, check_ip_abusech
+from .intel.reputation import check_domain_reputation, check_ip_abusech, check_safebrowsing_hosts
 from .intel.vulns import cve_findings, enrich_cves
 from .checks.cloud import check_cloud_exposure
 from .checks.ct_logs import check_certificate_logs
@@ -354,6 +354,30 @@ async def _scan_ip(context: ScanContext, ip: str, semaphore: asyncio.Semaphore,
         return result
 
 
+async def _check_subdomain_reputation(session: Any, settings: Settings, results: Dict) -> None:
+    """Ask Google Safe Browsing about every live subdomain, not only the main domain."""
+    reputation = results.get("reputation")
+    names = [entry["name"] for entry in (results.get("subdomains") or {}).get("subdomains") or []
+             if entry.get("addresses")]
+    if not settings.safebrowsing_api_key or not names or not isinstance(reputation, dict):
+        return
+    try:
+        outcome = await check_safebrowsing_hosts(
+            session, names, settings.safebrowsing_api_key, settings.request_timeout)
+    except Exception as exc:    # an optional extra must not abort the scan
+        logger.warning("Safe Browsing subdomain check failed: %s", exc)
+        return
+    reputation.setdefault("sources", {})["safebrowsing_subdomains"] = outcome
+    lines = reputation.setdefault("report", {"title": "PHISHING AND MALWARE REPUTATION", "lines": []})["lines"]
+    if outcome.get("error"):
+        lines.append(f"Google Safe Browsing (subdomains): {outcome['error']}")
+        return
+    flagged = outcome.get("flagged") or {}
+    lines.append(f"Google Safe Browsing (subdomains): {len(flagged)} of {outcome.get('checked', 0)} flagged"
+                 + (f" - {', '.join(sorted(flagged))}" if flagged else ""))
+    reputation.setdefault("findings", []).extend(outcome.get("findings") or [])
+
+
 async def _run_external_tools(domain: str, settings: Settings) -> Dict:
     url = f"https://{domain}"
     outcomes = await asyncio.gather(
@@ -464,6 +488,7 @@ async def analyze_target(
                 certificates = results.get("certificate_logs", {}).get("certificates") or []
                 results["subdomains"] = await _guarded(
                     "subdomains", check_subdomains(parsed.value, certificates, session), progress)
+                await _check_subdomain_reputation(session, settings, results)
                 # Subdomains often point at servers the main domain does not: look those up too.
                 extra = subdomain_hosts(results["subdomains"], ips, settings.max_hosts)
                 scans = await asyncio.gather(*(

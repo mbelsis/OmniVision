@@ -112,9 +112,24 @@ async def check_virustotal(session: Any, domain: str, api_key: str, timeout: flo
     }
 
 
-async def check_safebrowsing(session: Any, domain: str, api_key: str, timeout: float = 15.0) -> Dict:
+SAFEBROWSING_MAX_URLS = 500      # limit of one threatMatches request
+
+
+async def check_safebrowsing(session: Any, domain: str, api_key: str, timeout: float = 15.0,
+                             urls: Optional[List[str]] = None) -> Dict:
+    """Ask Google Safe Browsing about a site, or about the given URLs.
+
+    Safe Browsing lists exact pages as well as whole sites. Only the URLs
+    asked about can match, so a listing for a page deep inside a site is not
+    found by asking about the site's front page.
+    """
     if not api_key:
         return {"skipped": True}
+    if urls is None:
+        urls = [f"http://{domain}/", f"https://{domain}/"]
+    urls = list(dict.fromkeys(urls))[:SAFEBROWSING_MAX_URLS]
+    if not urls:
+        return {"listed": False, "threats": [], "matches": {}}
     body = {
         "client": {"clientId": "omnivision", "clientVersion": "1"},
         "threatInfo": {
@@ -122,16 +137,45 @@ async def check_safebrowsing(session: Any, domain: str, api_key: str, timeout: f
                             "POTENTIALLY_HARMFUL_APPLICATION"],
             "platformTypes": ["ANY_PLATFORM"],
             "threatEntryTypes": ["URL"],
-            "threatEntries": [{"url": f"http://{domain}/"}, {"url": f"https://{domain}/"}],
+            "threatEntries": [{"url": url} for url in urls],
         },
     }
     status, data = await post_json(
         session, SAFEBROWSING_URL, params={"key": api_key}, json_body=body, timeout=timeout
     )
     if status != 200 or not isinstance(data, dict):
-        return {"error": f"Safe Browsing lookup failed: {data if status is None else f'HTTP {status}'}"}
-    threats = sorted({m.get("threatType", "UNKNOWN") for m in data.get("matches") or []})
-    return {"listed": bool(threats), "threats": threats}
+        reason = data if status is None else f"HTTP {status}"
+        if isinstance(data, dict) and isinstance(data.get("error"), dict) and data["error"].get("message"):
+            reason = f"{reason}: {data['error']['message']}"
+        return {"error": f"Safe Browsing lookup failed: {reason}"}
+    matches: Dict[str, List[str]] = {}
+    for match in data.get("matches") or []:
+        url = (match.get("threat") or {}).get("url") or "unknown"
+        kind = match.get("threatType", "UNKNOWN")
+        if kind not in matches.setdefault(url, []):
+            matches[url].append(kind)
+    threats = sorted({kind for kinds in matches.values() for kind in kinds})
+    return {"listed": bool(threats), "threats": threats, "matches": matches}
+
+
+async def check_safebrowsing_hosts(session: Any, hosts: List[str], api_key: str,
+                                   timeout: float = 15.0) -> Dict:
+    """Safe Browsing status of many host names in one request. Returns flagged hosts only."""
+    urls = [f"https://{host}/" for host in hosts] + [f"http://{host}/" for host in hosts]
+    result = await check_safebrowsing(session, "", api_key, timeout, urls=urls)
+    if result.get("skipped") or result.get("error"):
+        return result
+    flagged: Dict[str, List[str]] = {}
+    for url, kinds in result["matches"].items():
+        host = urlsplit(url).hostname or url
+        flagged[host] = sorted(set(flagged.get(host, [])) | set(kinds))
+    findings = [
+        make_finding("CRITICAL", "Phishing",
+                     f"Google Safe Browsing flags {host}: {', '.join(kinds)}. Browsers show visitors "
+                     f"a warning page", "threat_intel.phishing_listed")
+        for host, kinds in sorted(flagged.items())
+    ]
+    return {"checked": len(hosts), "flagged": flagged, "findings": findings}
 
 
 async def check_domain_reputation(

@@ -577,3 +577,43 @@ def test_domain_reputation_includes_threatfox():
     assert keys(result["findings"]) == ["threat_intel.malware_listed"]
     assert any(line.startswith("ThreatFox: LISTED - 1 indicator (botnet_cc: Vidar)") for line in result["report"]["lines"])
     assert "threatfox" in check_reputation(reputation_session())["report"]["lines"][-1]
+
+
+# --- Google Safe Browsing ---------------------------------------------------
+
+def sb_match(url, kind):
+    return {"threatType": kind, "threat": {"url": url}}
+
+
+def test_safebrowsing_reports_matched_urls_and_google_error_text():
+    session = FakeSession({reputation.SAFEBROWSING_URL: FakeResponse(200, {"matches": [
+        sb_match("https://example.com/", "MALWARE"), sb_match("https://example.com/", "SOCIAL_ENGINEERING"),
+        sb_match("https://example.com/", "MALWARE")]})})
+    result = run(reputation.check_safebrowsing(session, "example.com", "G"))
+    assert result == {"listed": True, "threats": ["MALWARE", "SOCIAL_ENGINEERING"],
+                      "matches": {"https://example.com/": ["MALWARE", "SOCIAL_ENGINEERING"]}}
+    entries = session.calls[0]["json"]["threatInfo"]["threatEntries"]
+    assert entries == [{"url": "http://example.com/"}, {"url": "https://example.com/"}]
+
+    denied = FakeSession({reputation.SAFEBROWSING_URL: FakeResponse(400, {"error": {"message": "API key not valid."}})})
+    assert run(reputation.check_safebrowsing(denied, "example.com", "bad"))["error"] == \
+        "Safe Browsing lookup failed: HTTP 400: API key not valid."
+
+
+def test_safebrowsing_hosts_checks_all_names_in_one_request():
+    session = FakeSession({reputation.SAFEBROWSING_URL: FakeResponse(200, {"matches": [
+        sb_match("https://old.example.com/", "MALWARE"), sb_match("http://old.example.com/", "SOCIAL_ENGINEERING")]})})
+    result = run(reputation.check_safebrowsing_hosts(session, ["www.example.com", "old.example.com"], "G"))
+    assert len(session.calls) == 1 and len(session.calls[0]["json"]["threatInfo"]["threatEntries"]) == 4
+    assert result["checked"] == 2 and result["flagged"] == {"old.example.com": ["MALWARE", "SOCIAL_ENGINEERING"]}
+    assert keys(result["findings"]) == ["threat_intel.phishing_listed"]
+    assert "old.example.com" in result["findings"][0]["finding"]
+
+
+def test_safebrowsing_hosts_without_key_names_or_matches():
+    assert run(reputation.check_safebrowsing_hosts(FakeSession(), ["a.example.com"], "")) == {"skipped": True}
+    empty = FakeSession()
+    assert run(reputation.check_safebrowsing(empty, "", "G", urls=[]))["listed"] is False and empty.calls == []
+    clean = FakeSession({reputation.SAFEBROWSING_URL: FakeResponse(200, {})})
+    result = run(reputation.check_safebrowsing_hosts(clean, ["a.example.com"], "G"))
+    assert result == {"checked": 1, "flagged": {}, "findings": []}

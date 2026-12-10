@@ -297,3 +297,20 @@ def test_abusech_is_queried_per_address_only_with_a_key(stub):
     assert "threat_intel.malware_listed" in [f.get("risk_key") for f in results["findings"]]
     assert ip_extra_lines(results["ip_results"][APEX])[-2:] != [] and \
         "abuse.ch: URLhaus clean, ThreatFox LISTED" in ip_extra_lines(results["ip_results"][APEX])
+
+
+def test_subdomains_are_checked_with_safe_browsing_when_a_key_is_set(stub):
+    flagged = {"checked": 5, "flagged": {"old.example.com": ["MALWARE"]}, "findings": [
+        make_finding("CRITICAL", "Phishing", "Google Safe Browsing flags old.example.com: MALWARE",
+                     "threat_intel.phishing_listed")]}
+    calls = stub(check_safebrowsing_hosts=flagged,
+                 check_domain_reputation={"sources": {}, "findings": [], "report": {"title": "R", "lines": ["x"]}})
+    results = scan(passive=True)
+    assert "check_safebrowsing_hosts" not in [name for name, _ in calls]
+
+    results = scan(passive=True, safebrowsing_api_key="G")
+    hosts = next(args[1] for name, args in calls if name == "check_safebrowsing_hosts")
+    assert "old.example.com" in hosts and "vpn.example.com" in hosts
+    assert results["reputation"]["report"]["lines"][-1] == \
+        "Google Safe Browsing (subdomains): 1 of 5 flagged - old.example.com"
+    assert "threat_intel.phishing_listed" in [f.get("risk_key") for f in results["findings"]]
