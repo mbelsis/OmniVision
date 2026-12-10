@@ -1,0 +1,434 @@
+"""Scan orchestration: run every check for a target and score the result."""
+from __future__ import annotations
+
+import asyncio
+import logging
+from datetime import datetime, timezone
+from typing import Any, Awaitable, Dict, List, Optional
+
+import aiohttp
+
+from .checks import typosquatting
+from .checks.dns_hardening import check_dns_hardening
+from .checks.email_security import check_email_security
+from .checks.external_tools import run_tool
+from .checks.subdomains import check_subdomains
+from .checks.web_security import check_web_security
+from .feeds import FeedCache
+from .http import make_session
+from .intel.asn import NetworkInfo, routing_findings
+from .intel.blocklists import IpFeeds, check_domain_dnsbl, check_ip_blacklists
+from .intel.hibp import check_breaches
+from .intel.internetdb import internetdb_findings, internetdb_lookup
+from .intel.rdap import check_domain_registration
+from .intel.reputation import check_domain_reputation
+from .intel.vulns import cve_findings, enrich_cves
+from .checks.cloud import check_cloud_exposure
+from .checks.ct_logs import check_certificate_logs
+from .checks.dns import check_dns_security
+from .checks.http_headers import check_http_headers
+from .checks.nmap import WEAK_CIPHER_GRADES, run_nmap
+from .checks.tls import check_ssl_cert, evaluate_tls
+from .config import CRITICAL_SERVICES, Settings
+from .findings import calculate_risk_score, make_finding, risk_level, summarize_categories
+from .intel.abuseipdb import abuseipdb_lookup
+from .intel.censys import censys_lookup
+from .intel.otx import otx_lookup
+from .intel.shodan import shodan_lookup
+from .progress import ProgressTracker
+from .targets import InvalidTarget, is_public_ip, parse_target, resolve_domain
+
+logger = logging.getLogger(__name__)
+
+CDN_KEYWORDS = ("cloudflare", "akamai", "fastly", "cloudfront", "incapsula", "imperva", "cdn")
+TYPOSQUATTING_TIMEOUT = 120.0
+_NOT_PUBLIC = {"error": "Address is not publicly routable", "skipped": True}
+
+
+def collect_open_ports(ip_result: Dict) -> Dict[int, List[str]]:
+    """Merge open ports from every source into {port: [sources]}."""
+    ports: Dict[int, List[str]] = {}
+
+    def add(port: Any, source: str) -> None:
+        try:
+            number = int(port)
+        except (TypeError, ValueError):
+            return
+        sources = ports.setdefault(number, [])
+        if source not in sources:
+            sources.append(source)
+
+    for service in ip_result.get("nmap", {}).get("services", []) or []:
+        if service.get("state", "open") == "open":
+            add(service.get("port"), "nmap")
+    for port in ip_result.get("shodan", {}).get("ports", []) or []:
+        add(port, "Shodan")
+    for port in ip_result.get("internetdb", {}).get("ports", []) or []:
+        add(port, "InternetDB")
+    for service in ip_result.get("censys", {}).get("services", []) or []:
+        add(service.get("port"), "Censys")
+    return dict(sorted(ports.items()))
+
+
+def collect_vulns(ip_result: Dict) -> List[str]:
+    """CVE ids reported for a host by Shodan and InternetDB."""
+    vulns = set(ip_result.get("shodan", {}).get("vulns") or [])
+    vulns.update(ip_result.get("internetdb", {}).get("vulns") or [])
+    return sorted(vulns)
+
+
+def ip_findings(ip: str, ip_result: Dict, enrichment: Optional[Dict[str, Dict]] = None) -> List[Dict]:
+    """Derive findings from the data collected for one IP address."""
+    findings: List[Dict] = []
+
+    vulns = collect_vulns(ip_result)
+    if vulns:
+        findings.extend(cve_findings(ip, vulns, enrichment or {}))
+    findings.extend(internetdb_findings(ip, ip_result.get("internetdb", {})))
+    findings.extend(ip_result.get("blacklists", {}).get("findings") or [])
+    if vulns:
+        findings.append(
+            make_finding(
+                "HIGH",
+                "Vulnerabilities",
+                f"Found {len(vulns)} known vulnerabilities for {ip}",
+                "known_vulnerabilities",
+            )
+        )
+
+    score = ip_result.get("abuseipdb", {}).get("abuseConfidenceScore")
+    if isinstance(score, (int, float)) and score > 0:
+        severity = "HIGH" if score > 50 else "MEDIUM" if score > 20 else "LOW"
+        findings.append(
+            make_finding(
+                severity,
+                "Abuse Reports",
+                f"AbuseIPDB confidence score: {score}% for {ip}",
+                "abuse_reports" if severity != "LOW" else None,
+            )
+        )
+
+    for port, sources in collect_open_ports(ip_result).items():
+        if port in CRITICAL_SERVICES:
+            findings.append(
+                make_finding(
+                    "MEDIUM",
+                    "Exposed Services",
+                    f"Critical service {CRITICAL_SERVICES[port]} exposed on {ip} port {port} "
+                    f"(seen by {', '.join(sources)})",
+                    "exposed_services",
+                )
+            )
+
+    for service in ip_result.get("nmap", {}).get("services", []) or []:
+        grade = service.get("tls_least_strength")
+        if grade in WEAK_CIPHER_GRADES:
+            findings.append(
+                make_finding(
+                    "MEDIUM",
+                    "SSL Configuration",
+                    f"Weak TLS cipher suites offered on {ip} port {service.get('port')} "
+                    f"(weakest grade {grade})",
+                    "weak_ciphers",
+                )
+            )
+    return findings
+
+
+def detect_cdn(results: Dict) -> Optional[str]:
+    """Name the CDN in front of the target, if any source reveals one."""
+    cdn = results.get("http_headers", {}).get("cdn")
+    if cdn:
+        return cdn
+    for ip_result in results.get("ip_results", {}).values():
+        shodan = ip_result.get("shodan", {})
+        for value in (shodan.get("organization"), shodan.get("isp")):
+            if isinstance(value, str) and any(word in value.lower() for word in CDN_KEYWORDS):
+                return value
+    return None
+
+
+def typosquatting_findings(section: Dict) -> List[Dict]:
+    domains = section.get("similar_domains") or []
+    if not domains:
+        return []
+    count = len(domains)
+    severity = "HIGH" if count > 5 else "MEDIUM" if count > 2 else "LOW"
+    return [
+        make_finding(
+            severity,
+            "Typosquatting",
+            f"Found {count} recently registered similar domains",
+            "typosquatting",
+        )
+    ]
+
+
+# Domain sections whose results carry a ready-made "findings" list.
+DOMAIN_SECTIONS = (
+    "dns_security", "email_security", "dns_hardening", "http_headers", "web_security",
+    "certificate_logs", "subdomains", "cloud_exposure", "reputation", "domain_blacklists",
+    "registration", "breaches", "otx",
+)
+
+
+def compile_findings(results: Dict, now: Optional[datetime] = None) -> List[Dict]:
+    """Collect the findings of every section of a scan."""
+    findings: List[Dict] = []
+    enrichment = results.get("vulnerability_intel") or {}
+    for ip, ip_result in results.get("ip_results", {}).items():
+        findings.extend(ip_findings(ip, ip_result, enrichment))
+    findings.extend(results.get("routing", {}).get("findings") or [])
+
+    if results.get("target_type") == "domain":
+        for section in DOMAIN_SECTIONS:
+            findings.extend(results.get(section, {}).get("findings") or [])
+        findings.extend(evaluate_tls(results.get("ssl_cert", {"error": "not checked"}), now))
+        findings.extend(typosquatting_findings(results.get("typosquatting", {})))
+        for tool_result in (results.get("external_tools") or {}).values():
+            findings.extend(tool_result.get("findings") or [])
+    return findings
+
+
+async def _guarded(name: str, awaitable: Awaitable[Dict], progress: ProgressTracker) -> Dict:
+    """Run one check, turning an unexpected failure into an error result."""
+    try:
+        return await awaitable
+    except Exception as exc:  # a failing check must not abort the scan
+        logger.exception("%s failed", name)
+        return {"error": f"{name} failed: {type(exc).__name__}: {exc}"}
+    finally:
+        progress.update(message=name)
+
+
+async def _scan_typosquatting(domain: str, days: int) -> Dict:
+    try:
+        similar = await asyncio.wait_for(
+            typosquatting.find_similar_domains(domain, max_age_days=days),
+            timeout=TYPOSQUATTING_TIMEOUT,
+        )
+    except asyncio.TimeoutError:
+        return {
+            "error": f"Typosquatting check timed out after {int(TYPOSQUATTING_TIMEOUT)} seconds",
+            "similar_domains": [],
+        }
+    return {
+        "similar_domains": similar,
+        "report": typosquatting.format_typosquatting_report(similar),
+    }
+
+
+class ScanContext:
+    """Objects shared by every check in one scan."""
+
+    def __init__(self, session: Any, settings: Settings):
+        self.session = session
+        self.settings = settings
+        self.feeds = FeedCache(session, settings.cache_dir, settings.cache_ttl)
+        self.ip_feeds = IpFeeds(self.feeds)
+        self.network = NetworkInfo(session, timeout=settings.request_timeout)
+
+    def enabled(self, name: str) -> bool:
+        return name not in self.settings.skip
+
+
+async def _scan_ip(context: ScanContext, ip: str, semaphore: asyncio.Semaphore) -> Dict:
+    session, settings = context.session, context.settings
+    retry = {
+        "timeout": settings.request_timeout,
+        "attempts": settings.retry_attempts,
+        "delay": settings.retry_delay,
+    }
+    async with semaphore:
+        result: Dict = {}
+        if is_public_ip(ip):
+            result["shodan"] = await shodan_lookup(session, ip, settings.shodan_api_key, **retry)
+            result["abuseipdb"] = await abuseipdb_lookup(session, ip, settings.abuseipdb_api_key, **retry)
+            if settings.censys_api_id and settings.censys_api_secret:
+                result["censys"] = await censys_lookup(
+                    session, ip, settings.censys_api_id, settings.censys_api_secret, **retry
+                )
+            if context.enabled("internetdb"):
+                result["internetdb"] = await internetdb_lookup(session, ip, **retry)
+            if context.enabled("blacklists"):
+                result["blacklists"] = await check_ip_blacklists(ip, context.ip_feeds)
+            if context.enabled("routing"):
+                result["network"] = await context.network.for_ip(ip)
+        else:
+            result["shodan"] = dict(_NOT_PUBLIC)
+            result["abuseipdb"] = dict(_NOT_PUBLIC)
+        if settings.passive or not context.enabled("nmap"):
+            result["nmap"] = {"error": "Port scan skipped", "skipped": True, "services": []}
+        else:
+            result["nmap"] = await run_nmap(ip, settings.nmap_args, settings.nmap_timeout)
+        return result
+
+
+async def _run_external_tools(domain: str, settings: Settings) -> Dict:
+    url = f"https://{domain}"
+    outcomes = await asyncio.gather(
+        *(run_tool(tool, url, settings.tool_timeout) for tool in settings.tools)
+    )
+    return dict(zip(settings.tools, outcomes))
+
+
+async def analyze_target(
+    target: str,
+    settings: Optional[Settings] = None,
+    session: Any = None,
+) -> Dict:
+    """Analyze a domain, IP address or subnet and return the full results.
+
+    Raises :class:`omnivision.targets.InvalidTarget` for a malformed target.
+    """
+    settings = settings or Settings.from_env()
+    parsed = parse_target(target, settings.max_hosts)
+
+    results: Dict = {
+        "target": parsed.value,
+        "target_type": parsed.type,
+        "scan_time": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "mode": "passive" if settings.passive else "active",
+        "notes": [],
+        "ips": list(parsed.ips),
+        "ip_results": {},
+        "findings": [],
+        "risk_score": 0,
+        "risk_level": "INFO",
+    }
+    if parsed.truncated:
+        results["notes"].append(
+            f"Subnet is larger than --max-hosts; only the first {settings.max_hosts} hosts were scanned"
+        )
+
+    progress = ProgressTracker(1, "Analyzing target", disable=not settings.show_progress)
+    own_session = session is None
+    if own_session:
+        session = make_session()
+    try:
+        if parsed.type == "domain":
+            results["ips"] = (await resolve_domain(parsed.value))[: settings.max_hosts]
+            if not results["ips"]:
+                results["notes"].append(
+                    "Domain did not resolve to an IPv4 address; IP-based checks were skipped"
+                )
+
+        context = ScanContext(session, settings)
+        active = not settings.passive
+        domain_checks: Dict[str, Awaitable[Dict]] = {}
+        if parsed.type == "domain":
+            domain = parsed.value
+            timeout = settings.request_timeout
+            available: Dict[str, Any] = {
+                "dns_security": lambda: check_dns_security(domain),
+                "email_security": lambda: check_email_security(
+                    domain, session, timeout=timeout, **({} if active else {"smtp_probe": None})),
+                "dns_hardening": lambda: check_dns_hardening(
+                    domain, **({} if active else {"axfr_probe": None, "recursion_probe": None})),
+                "http_headers": lambda: check_http_headers(domain, session, timeout),
+                "web_security": lambda: check_web_security(
+                    domain, session, timeout=timeout, probe_paths=active),
+                "certificate_logs": lambda: check_certificate_logs(domain, session),
+                "cloud_exposure": lambda: check_cloud_exposure(domain, session, timeout),
+                "reputation": lambda: check_domain_reputation(
+                    session, domain, context.feeds,
+                    abusech_auth_key=settings.abusech_auth_key,
+                    virustotal_api_key=settings.virustotal_api_key,
+                    safebrowsing_api_key=settings.safebrowsing_api_key,
+                    timeout=timeout),
+                "domain_blacklists": lambda: check_domain_dnsbl(domain),
+                "registration": lambda: check_domain_registration(session, domain, timeout),
+                "breaches": lambda: check_breaches(session, domain, timeout),
+                "otx": lambda: otx_lookup(
+                    session, domain, settings.otx_api_key, timeout=timeout,
+                    attempts=settings.retry_attempts, delay=settings.retry_delay),
+                "typosquatting": lambda: _scan_typosquatting(domain, settings.typosquat_days),
+                "ssl_cert": lambda: check_ssl_cert(domain, timeout=timeout, probe_protocols=active),
+            }
+            domain_checks = {name: build() for name, build in available.items() if context.enabled(name)}
+
+        ips = results["ips"]
+        follow_ups = 2 if parsed.type == "domain" else 0
+        progress.set_total(len(ips) + len(domain_checks) + follow_ups + 1)
+        semaphore = asyncio.Semaphore(5 * max(1, settings.parallel_factor))
+
+        ip_tasks = [
+            _guarded(f"IP scan {ip}", _scan_ip(context, ip, semaphore), progress)
+            for ip in ips
+        ]
+        domain_tasks = [
+            _guarded(name, awaitable, progress) for name, awaitable in domain_checks.items()
+        ]
+        outcomes = await asyncio.gather(*ip_tasks, *domain_tasks)
+
+        for ip, outcome in zip(ips, outcomes[: len(ips)]):
+            if "error" in outcome and "nmap" not in outcome:
+                outcome = {"shodan": dict(outcome), "abuseipdb": dict(outcome), "nmap": dict(outcome, services=[])}
+            results["ip_results"][ip] = outcome
+        for name, outcome in zip(domain_checks, outcomes[len(ips):]):
+            results[name] = outcome
+
+        # Second pass: checks that build on the first.
+        if parsed.type == "domain":
+            if context.enabled("subdomains"):
+                certificates = results.get("certificate_logs", {}).get("certificates") or []
+                results["subdomains"] = await _guarded(
+                    "subdomains", check_subdomains(parsed.value, certificates, session), progress)
+            else:
+                progress.update()
+            if settings.tools and active:
+                results["external_tools"] = await _guarded(
+                    "external tools", _run_external_tools(parsed.value, settings), progress)
+            else:
+                progress.update()
+
+        all_cves = sorted({cve for r in results["ip_results"].values() for cve in collect_vulns(r)})
+        if all_cves:
+            try:
+                results["vulnerability_intel"] = await enrich_cves(
+                    session, all_cves, context.feeds, settings.request_timeout)
+            except Exception as exc:
+                logger.warning("CVE enrichment failed: %s", exc)
+
+        if context.network.networks:
+            networks = context.network.networks
+            results["routing"] = {
+                "networks": networks,
+                "findings": routing_findings(networks),
+                "report": {
+                    "title": "NETWORK AND ROUTING",
+                    "lines": [
+                        f"{prefix} - AS{info.get('asn')} {info.get('name') or ''} - RPKI: "
+                        f"{info.get('rpki') or 'not checked'}"
+                        for prefix, info in sorted(networks.items())
+                    ],
+                },
+            }
+
+        cdn = detect_cdn(results)
+        if cdn:
+            results["cdn_detected"] = cdn
+
+        results["findings"] = compile_findings(results, datetime.now(timezone.utc))
+        results["risk_score"] = calculate_risk_score(results["findings"])
+        results["risk_level"] = risk_level(results["risk_score"])
+        results["category_summary"] = summarize_categories(results["findings"])
+        progress.update(message="Analysis complete")
+    finally:
+        progress.close()
+        if own_session:
+            await session.close()
+
+    return results
+
+
+__all__ = [
+    "InvalidTarget",
+    "analyze_target",
+    "collect_open_ports",
+    "collect_vulns",
+    "compile_findings",
+    "detect_cdn",
+    "ip_findings",
+    "typosquatting_findings",
+]
