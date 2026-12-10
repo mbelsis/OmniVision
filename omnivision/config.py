@@ -162,6 +162,7 @@ class Settings:
     safebrowsing_api_key: str = ""
     hibp_api_key: str = ""
     ransomware_live_api_key: str = ""
+    leakcheck_api_key: str = ""
     # Company name to look for on ransomware leak sites, alongside the domain.
     company: str = ""
 
@@ -209,6 +210,7 @@ class Settings:
             "safebrowsing_api_key": env.get("GOOGLE_SAFE_BROWSING_KEY", ""),
             "hibp_api_key": env.get("HIBP_API_KEY", ""),
             "ransomware_live_api_key": env.get("RANSOMWARE_LIVE_API_KEY", ""),
+            "leakcheck_api_key": env.get("LEAKCHECK_API_KEY", ""),
         }
         for name, value in overrides.items():
             if value is None or value == "":
@@ -222,7 +224,7 @@ class Settings:
 ENV_KEYS = (
     "SHODAN_API_KEY", "ABUSEIPDB_API_KEY", "OTX_API_KEY", "CENSYS_API_TOKEN",
     "VIRUSTOTAL_API_KEY", "ABUSECH_AUTH_KEY", "GOOGLE_SAFE_BROWSING_KEY", "HIBP_API_KEY",
-    "RANSOMWARE_LIVE_API_KEY",
+    "RANSOMWARE_LIVE_API_KEY", "LEAKCHECK_API_KEY",
 )
 
 

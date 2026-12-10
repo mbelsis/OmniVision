@@ -81,6 +81,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--hibp-key", default="", help="Have I Been Pwned API key (or HIBP_API_KEY)")
     parser.add_argument("--ransomware-live-key", default="",
                         help="ransomware.live API key (or RANSOMWARE_LIVE_API_KEY)")
+    parser.add_argument("--leakcheck-key", default="", help="LeakCheck API key (or LEAKCHECK_API_KEY)")
     return parser
 
 
@@ -107,6 +108,7 @@ def prompt_for_api_keys(settings: Settings, ask=getpass.getpass) -> None:
         ("safebrowsing_api_key", "Google Safe Browsing API key"),
         ("hibp_api_key", "Have I Been Pwned API key"),
         ("ransomware_live_api_key", "ransomware.live API key"),
+        ("leakcheck_api_key", "LeakCheck API key"),
     )
     for attribute, label in prompts:
         if not getattr(settings, attribute):
@@ -160,6 +162,7 @@ def build_settings(args: argparse.Namespace, env: Optional[Dict[str, str]] = Non
         safebrowsing_api_key=args.safebrowsing_key,
         hibp_api_key=args.hibp_key,
         ransomware_live_api_key=args.ransomware_live_key,
+        leakcheck_api_key=args.leakcheck_key,
     )
     settings.company = args.company.strip()
     settings.passive = args.passive

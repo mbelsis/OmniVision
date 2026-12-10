@@ -20,6 +20,7 @@ from .intel.asn import NetworkInfo, routing_findings
 from .intel.blocklists import IpFeeds, check_domain_dnsbl, check_ip_blacklists
 from .intel.hibp import check_breaches
 from .intel.leak_sites import check_leak_sites
+from .intel.leakcheck import leakcheck_lookup
 from .intel.internetdb import internetdb_findings, internetdb_lookup
 from .intel.rdap import check_domain_registration
 from .intel.reputation import check_domain_reputation, check_ip_abusech, check_safebrowsing_hosts
@@ -170,7 +171,7 @@ def typosquatting_findings(section: Dict) -> List[Dict]:
 DOMAIN_SECTIONS = (
     "dns_security", "email_security", "dns_hardening", "http_headers", "web_security",
     "certificate_logs", "subdomains", "cloud_exposure", "reputation", "domain_blacklists",
-    "registration", "breaches", "leak_sites", "otx",
+    "registration", "breaches", "leaked_credentials", "leak_sites", "otx",
 )
 
 
@@ -461,6 +462,7 @@ async def analyze_target(
                 "domain_blacklists": lambda: check_domain_dnsbl(domain),
                 "registration": lambda: check_domain_registration(session, domain, timeout),
                 "breaches": lambda: check_breaches(session, domain, timeout, api_key=settings.hibp_api_key),
+                "leaked_credentials": lambda: leakcheck_lookup(session, domain, settings.leakcheck_api_key, timeout),
                 "leak_sites": lambda: check_leak_sites(
                     session, domain, settings.company, timeout, api_key=settings.ransomware_live_api_key),
                 "otx": lambda: otx_lookup(

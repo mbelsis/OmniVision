@@ -99,7 +99,7 @@ def test_prompt_covers_every_key():
     asked = []
     settings = Settings(show_progress=False)
     cli.prompt_for_api_keys(settings, ask=lambda prompt: asked.append(prompt) or "x")
-    assert len(asked) == 9 and settings.virustotal_api_key == "x" and settings.safebrowsing_api_key == "x"
+    assert len(asked) == 10 and settings.virustotal_api_key == "x" and settings.safebrowsing_api_key == "x"
 
 
 def test_example_file_lists_every_key_and_is_empty():

@@ -132,6 +132,7 @@ omnivision [options] target
 | `--abusech-key KEY` | abuse.ch Auth-Key. Environment variable: `ABUSECH_AUTH_KEY`. | Checks URLhaus and ThreatFox for malware hosted on, or controlled from, your domain and each of its addresses. |
 | `--hibp-key KEY` | Have I Been Pwned API key. Environment variable: `HIBP_API_KEY`. | Adds the number of your email addresses found in breaches and the accounts found in infostealer logs. Works only for domains you have verified in your Have I Been Pwned dashboard. |
 | `--ransomware-live-key KEY` | ransomware.live API key. Environment variable: `RANSOMWARE_LIVE_API_KEY`. | Optional. The leak-site check works without it; the key adds details for a listing: how much data the group claims, the ransom, and how many staff and customer passwords were captured by malware. |
+| `--leakcheck-key KEY` | LeakCheck API key. Environment variable: `LEAKCHECK_API_KEY`. | Counts the accounts at your domain found in leaked data and in infostealer logs. Needs a paid LeakCheck plan that includes API access and domain search. Passwords are never stored or shown. |
 | `--safebrowsing-key KEY` | Google Safe Browsing API key. Environment variable: `GOOGLE_SAFE_BROWSING_KEY`. | Shows whether browsers warn visitors away from your site. |
 
 **Other**
@@ -141,7 +142,7 @@ omnivision [options] target
 | `--version` | Prints the installed version and exits. | Useful when reporting a problem. |
 | `-h`, `--help` | Prints the built-in summary of all options and exits. | A quick reminder without opening this page. |
 
-Names accepted by `--skip`: `dns_security`, `email_security`, `dns_hardening`, `http_headers`, `web_security`, `certificate_logs`, `subdomains`, `cloud_exposure`, `reputation`, `domain_blacklists`, `registration`, `breaches`, `leak_sites`, `otx`, `typosquatting`, `ssl_cert`, `internetdb`, `blacklists`, `routing`, `nmap`.
+Names accepted by `--skip`: `dns_security`, `email_security`, `dns_hardening`, `http_headers`, `web_security`, `certificate_logs`, `subdomains`, `cloud_exposure`, `reputation`, `domain_blacklists`, `registration`, `breaches`, `leaked_credentials`, `leak_sites`, `otx`, `typosquatting`, `ssl_cert`, `internetdb`, `blacklists`, `routing`, `nmap`.
 
 Every key can be given in a `.env` file, as an environment variable, as a flag, or through `--prompt-api-keys`; see [Optional API keys](#optional-api-keys). Prefer the file or the prompt: a key typed as a flag is saved in your shell history. All keys are optional; a source without a key is simply skipped.
 
@@ -421,6 +422,7 @@ The file holds secrets. Do not commit or share it; `.gitignore` already excludes
 | `ABUSECH_AUTH_KEY` | `--abusech-key` | abuse.ch URLhaus (malware hosted on your domain or addresses) and ThreatFox (your domain or addresses recorded as botnet command servers or other malware infrastructure) |
 | `HIBP_API_KEY` | `--hibp-key` | Have I Been Pwned domain search: how many email addresses at your domain appear in breaches (counted per breach, addresses are not listed) and which accounts appear in infostealer logs. You must first add and verify the domain at haveibeenpwned.com/DomainSearch; infostealer logs need a Pro subscription. Without a key the tool still lists breaches of the domain itself |
 | `RANSOMWARE_LIVE_API_KEY` | `--ransomware-live-key` | Extra detail for ransomware leak-site listings (data claimed, ransom, passwords captured by malware, from Hudson Rock). The key is free at ransomware.live/my. The check itself needs no key, and falls back to the public index when the keyed service does not answer |
+| `LEAKCHECK_API_KEY` | `--leakcheck-key` | LeakCheck domain search: how many accounts at your domain appear in leaked data, how many with a password, from which breaches, and which were captured by password-stealing malware. Requires a paid plan with API access (the service answers "Active plan required" otherwise). The tool keeps counts and account names only; leaked passwords are discarded when the response is read |
 | `GOOGLE_SAFE_BROWSING_KEY` | `--safebrowsing-key` | Whether Google Safe Browsing flags the domain or any discovered subdomain, which makes browsers show a warning page. Only site-level listings are found: a listing for one specific page inside a site is not |
 
 ## External tools and prerequisites
