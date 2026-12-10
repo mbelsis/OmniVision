@@ -60,6 +60,9 @@
   th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
   th { color: var(--muted); font-weight: 600; font-size: .8rem; text-transform: uppercase; letter-spacing: .06em; }
   .two { display: grid; gap: 28px; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
+  .notes { color: var(--muted); padding-left: 20px; margin: 18px 0 0; max-width: 820px; }
+  .notes li { margin: 6px 0; }
+  .notes strong { color: var(--text); }
   footer { border-top: 1px solid var(--line); padding: 32px 0 48px; color: var(--muted); font-size: .9rem; text-align: center; }
   footer img { width: 44px; height: 44px; margin-bottom: 10px; }
 </style>
@@ -73,6 +76,7 @@
     <a class="btn primary" href="https://github.com/mbelsis/OmniVision">View on GitHub</a>
     <a class="btn" href="#examples">See examples</a>
     <a class="btn" href="#install">Install</a>
+    <a class="btn" href="#tools">Prerequisites</a>
   </div>
   <div class="badges"><span>Open source, MIT</span><span>Python 3.9+</span><span>No API keys required</span><span>Passive and active modes</span></div>
 </header>
@@ -203,6 +207,37 @@ Result: 2 high, 2 medium, 10 low, 1 info
 <span class="p">$</span> omnivision example.com -o html     <span class="c"># styled report</span></pre>
     </div>
   </div>
+</section>
+
+<section id="tools">
+  <h2>External tools and prerequisites</h2>
+  <p class="sub">OmniVision is pure Python. Two pieces of external software are optional; without them the scan still runs and the report says what was skipped.</p>
+  <div class="tablewrap">
+  <table>
+    <tr><th>Tool</th><th>Used for</th><th>Needed when</th><th>How it gets installed</th></tr>
+    <tr><td><a href="https://nmap.org/download">nmap</a></td><td>Port scan, service versions, TLS cipher grading</td><td>Any active scan</td><td><strong>You install it</strong> (<code>brew install nmap</code>, <code>apt install nmap</code>, or the Windows installer) and it must be on the <code>PATH</code>.</td></tr>
+    <tr><td><a href="https://docs.docker.com/get-docker/">Docker</a></td><td>Running the four scanners below</td><td>Only with <code>--tools</code></td><td><strong>You install it</strong>: Docker Desktop on macOS and Windows, Docker Engine on Linux. It must be running.</td></tr>
+    <tr><td>Nuclei, Nikto, OWASP ZAP, testssl.sh</td><td>Deeper vulnerability, web and TLS scanning</td><td>Only the ones named in <code>--tools</code></td><td><strong>Downloaded automatically</strong> by Docker on first use.</td></tr>
+  </table>
+  </div>
+
+  <h3 style="margin-top:30px">The Docker scanners</h3>
+  <p class="sub" style="margin-bottom:14px">Nothing is downloaded when you install OmniVision or run a normal scan. An image is pulled from its official registry the first time you name that scanner in <code>--tools</code>, then kept and reused.</p>
+  <div class="tablewrap">
+  <table>
+    <tr><th><code>--tools</code> name</th><th>Finds</th><th>Image</th><th>Approx. download</th></tr>
+    <tr><td><code>nuclei</code></td><td>Known vulnerabilities and misconfigurations</td><td><code>projectdiscovery/nuclei:latest</code></td><td>0.9 GB</td></tr>
+    <tr><td><code>nikto</code></td><td>Web server misconfigurations and dangerous files</td><td><code>ghcr.io/sullo/nikto:latest</code></td><td>50 MB</td></tr>
+    <tr><td><code>zap</code></td><td>OWASP ZAP baseline scan</td><td><code>ghcr.io/zaproxy/zaproxy:stable</code></td><td>2.2 GB</td></tr>
+    <tr><td><code>testssl</code></td><td>In-depth TLS configuration review</td><td><code>ghcr.io/testssl/testssl.sh:latest</code></td><td>35 MB</td></tr>
+  </table>
+  </div>
+  <ul class="notes">
+    <li><strong>First run is slow.</strong> The download counts against <code>--tool-timeout</code> (900 seconds per tool by default). On a slow connection, run <code>docker pull</code> for each image beforehand.</li>
+    <li><strong>Nuclei also downloads its templates</strong> on first run; they are kept in a Docker volume named <code>omnivision-nuclei</code>.</li>
+    <li><strong>Images are not updated automatically.</strong> Run <code>docker pull</code> again for newer versions.</li>
+    <li><strong>The scanners are intrusive.</strong> They run only against domain targets, never in <code>--passive</code> mode, and only when you ask for them.</li>
+  </ul>
 </section>
 
 <section id="keys">
