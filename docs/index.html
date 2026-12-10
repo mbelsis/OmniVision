@@ -239,9 +239,10 @@ Addresses checked: 3 of 3; found in breaches: 1
     </div>
   </div>
   <h3 style="margin-top:30px">Make the command permanent</h3>
-  <p class="sub" style="margin-bottom:0">To run <code>omnivision</code> from any folder and any new terminal without activating the environment, add an alias to your shell profile. Replace <code>pathto</code> with the location of your clone. With bash, use <code>~/.bashrc</code> in place of <code>~/.zshrc</code>.</p>
-<pre><span class="p">$</span> echo 'alias omnivision="$HOME/pathto/OmniVision/.venv/bin/omnivision"' &gt;&gt; ~/.zshrc
-<span class="p">$</span> source ~/.zshrc</pre>
+  <p class="sub" style="margin-bottom:0">To run <code>omnivision</code> from any folder and any new terminal without activating the environment, add an alias to your shell profile. Run this from inside the <code>OmniVision</code> folder; <code>$PWD</code> fills in its location, so there is no path to type. With bash, use <code>~/.bashrc</code> in place of <code>~/.zshrc</code>.</p>
+<pre><span class="p">$</span> echo "alias omnivision=\"$PWD/.venv/bin/omnivision\"" &gt;&gt; ~/.zshrc
+<span class="p">$</span> source ~/.zshrc
+<span class="p">$</span> alias omnivision   <span class="c"># check the path</span></pre>
 </section>
 
 <section id="reference">
