@@ -2,14 +2,72 @@
   <img src="assets/logo.svg" alt="OmniVision - external attack-surface scanner" width="560">
 </p>
 
-# OmniVision
+<h1 align="center">OmniVision</h1>
+
+<p align="center">
+  <b>See your network perimeter the way an attacker does.</b><br>
+  An open-source external attack-surface scanner for domains, IP addresses and subnets.
+</p>
+
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-2ea44f" alt="MIT license"></a>
+  <img src="https://img.shields.io/badge/python-3.9%2B-3776ab?logo=python&logoColor=white" alt="Python 3.9 or newer">
+  <img src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-555" alt="macOS, Linux and Windows">
+  <img src="https://img.shields.io/badge/API%20keys-optional-f39c12" alt="API keys are optional">
+  <img src="https://img.shields.io/badge/reports-text%20%7C%20HTML%20%7C%20JSON%20%7C%20CSV-8e44ad" alt="Text, HTML, JSON and CSV reports">
+</p>
+
+<p align="center">
+  <a href="https://mbelsis.github.io/OmniVision/"><b>Project page</b></a> ·
+  <a href="#install">Install</a> ·
+  <a href="#examples">Examples</a> ·
+  <a href="#command-reference">Command reference</a> ·
+  <a href="#what-it-checks">What it checks</a> ·
+  <a href="#optional-api-keys">API keys</a>
+</p>
+
+---
 
 OmniVision is an external attack-surface scanner. Point it at a domain, an IP address or a subnet and it reports what an outsider can learn about that perimeter: exposed services, known-exploited vulnerabilities, blacklist and phishing listings, email and DNS hardening gaps, subdomain takeover risks, exposed files, weak TLS, breached staff accounts, ransomware leak-site listings and more. Findings are scored and grouped into a report a security lead can act on.
+
+```console
+$ omnivision example.com --passive
+Starting reconnaissance on example.com...
+
+Analysis complete. Risk level: MEDIUM
+Found 14 findings.
+```
+
+## Highlights
+
+| | |
+| --- | --- |
+| 🔎 **Exposed services** | Open ports, software versions and weak ciphers on every address, from nmap, Shodan, Censys and InternetDB. |
+| 🧨 **Exploited vulnerabilities** | CVEs per host, marked when they are being exploited in the wild (CISA KEV) or likely to be soon (EPSS). |
+| 📧 **Email and DNS hardening** | SPF, DKIM, DMARC, MTA-STS, DNSSEC, CAA, zone transfers and open resolvers. |
+| 🌐 **Web and TLS** | Security headers, exposed files such as `.git` and `.env`, certificate problems and deprecated protocols. |
+| 🧭 **Subdomains** | Discovery through certificate logs, takeover risks, forgotten staging and legacy hosts. |
+| 🚫 **Reputation** | Blocklists, phishing and malware feeds, VirusTotal, Google Safe Browsing, AbuseIPDB and abuse.ch. |
+| 🔑 **Breached accounts** | Your email addresses in breach data and in the logs of password-stealing malware. |
+| 🕸️ **Dark web exposure** | Whether a ransomware group has listed your company on its leak site. |
+| 🐳 **Deeper scans on demand** | Nuclei, Nikto, OWASP ZAP and testssl.sh from their official Docker images. |
+| 📊 **One scored report** | Findings by severity, a risk score, per-address details and recommendations. |
+
+**No API key is required.** Most checks use free, public sources; optional keys add more sources and more detail. With `--passive`, nothing intrusive is sent to the target.
 
 > [!WARNING]
 > **Authorized use only.** Use OmniVision only against domains and IP addresses that you own, or for which you have explicit authorization from the owner to perform this kind of security testing. Active mode port-scans the target and probes its web, mail and DNS servers; scanning systems without permission may be illegal.
 >
 > **No warranty.** This tool is provided "as is", without warranties of any kind. The author accepts no responsibility or liability for how it is used, for the accuracy of its results, or for any damage or loss arising from its use. You alone are responsible for what you scan.
+
+## Contents
+
+- [Install](#install) · [API keys in a `.env` file](#add-your-api-keys-optional) · [Permanent command](#make-the-command-permanent)
+- [Usage](#usage) · [Command reference](#command-reference)
+- [Examples](#examples)
+- [What it checks](#what-it-checks) · [Optional API keys](#optional-api-keys)
+- [External tools and prerequisites](#external-tools-and-prerequisites)
+- [Reports](#reports) · [Development](#development) · [License and disclaimer](#license-and-disclaimer)
 
 ## Install
 
@@ -203,6 +261,9 @@ LOW Severity Findings:
 
 Then one section per check:
 
+<details>
+<summary><b>Show the full sample output</b></summary>
+
 ```text
 IP: 104.20.23.154
   Open Ports (InternetDB): 80, 443, 2052, 2053, 8080, 8443
@@ -239,6 +300,8 @@ RECOMMENDATIONS
 1. Publish CAA records naming the certificate authorities you use
 2. Redirect all HTTP traffic to HTTPS
 ```
+
+</details>
 
 ### 2. Full active scan of a host with known problems
 
