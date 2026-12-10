@@ -211,6 +211,10 @@ Result: 2 high, 2 medium, 10 low, 1 info
 <span class="p">$</span> omnivision example.com -o html     <span class="c"># styled report</span></pre>
     </div>
   </div>
+  <h3 style="margin-top:30px">Make the command permanent</h3>
+  <p class="sub" style="margin-bottom:0">To run <code>omnivision</code> from any folder and any new terminal without activating the environment, add an alias to your shell profile. Replace <code>pathto</code> with the location of your clone. With bash, use <code>~/.bashrc</code> in place of <code>~/.zshrc</code>.</p>
+<pre><span class="p">$</span> echo 'alias omnivision="$HOME/pathto/OmniVision/.venv/bin/omnivision"' &gt;&gt; ~/.zshrc
+<span class="p">$</span> source ~/.zshrc</pre>
 </section>
 
 <section id="tools">
