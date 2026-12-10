@@ -176,6 +176,7 @@ omnivision [options] target
 | `--output-dir DIR` | Folder where report files are written. Default: the current folder. Created if missing. | Keeps reports in one place instead of wherever the command happened to be run. |
 | `--verbose`, `-v`, `-vv` | `-v` prints progress messages; `-vv` prints debug detail, including every failed lookup. | Use it to see what the scan is doing or to work out why a check returned an error. |
 | `--no-progress` | Hides the progress bars. | Needed for clean output in scripts, scheduled jobs and log files. |
+| `--no-banner` | Hides the logo shown at start-up. | The logo appears only in a terminal, never in a file or a pipe, so scripts are unaffected. Use this if you simply prefer a quiet start. Colors are dropped when the `NO_COLOR` environment variable is set. |
 | `--no-cache` | Does not store downloaded threat feeds on disk. | By default, feeds such as CISA KEV and Spamhaus DROP are kept in `~/.cache/omnivision` for six hours, so repeat scans are faster and gentler on the providers. Use this flag to force fresh data or to leave nothing on disk. |
 
 **API keys**
