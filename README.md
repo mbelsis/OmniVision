@@ -20,9 +20,9 @@ python -m venv .venv
 .venv/bin/pip install -e .          # installs the `omnivision` command
 ```
 
-Optional extras:
+Optional extras, both described under [External tools and prerequisites](#external-tools-and-prerequisites):
 
-- **nmap** on the `PATH` for port and service scanning.
+- **nmap** for port and service scanning.
 - **Docker** for the external scanners (`--tools`).
 
 ## Usage
@@ -233,7 +233,7 @@ MEDIUM Severity Findings:
   2. [Web Vulnerability (OWASP ZAP)] Content Security Policy (CSP) Header Not Set (3 instances)
 ```
 
-The first Nuclei run downloads its templates and takes several minutes; later runs reuse them.
+The first run of each scanner downloads its Docker image, and Nuclei also downloads its templates; see [External tools and prerequisites](#external-tools-and-prerequisites).
 
 ### 5. More command lines
 
@@ -290,16 +290,43 @@ Set these as environment variables, pass the matching flag, or use `--prompt-api
 | `ABUSECH_AUTH_KEY` | `--abusech-key` | URLhaus malware-hosting listings |
 | `GOOGLE_SAFE_BROWSING_KEY` | `--safebrowsing-key` | Google Safe Browsing status |
 
-### External scanners
+## External tools and prerequisites
 
-`--tools` runs these from their official Docker images and folds the results into the report. They are intrusive and can take several minutes each. Images are pulled on first use.
+OmniVision itself is pure Python and installs with `pip`. Two kinds of external software are optional. Without them the scan still runs; the related part is skipped and the report says so.
 
-| Tool | Finds |
-| --- | --- |
-| `nuclei` | Known vulnerabilities and misconfigurations from community templates |
-| `nikto` | Web server misconfigurations and dangerous files |
-| `zap` | OWASP ZAP baseline scan (passive web application issues) |
-| `testssl` | In-depth TLS configuration review |
+| Tool | Used for | Needed when | How it gets installed |
+| --- | --- | --- | --- |
+| [nmap](https://nmap.org/download) | Port scan, service versions, TLS cipher grading | Any active scan (not `--passive`, not `--skip nmap`) | **You install it.** macOS: `brew install nmap`. Debian/Ubuntu: `sudo apt install nmap`. Windows: the installer from nmap.org. It must be on the `PATH`. |
+| [Docker](https://docs.docker.com/get-docker/) | Running the four scanners below | Only when you pass `--tools` | **You install it.** Docker Desktop on macOS and Windows, Docker Engine on Linux. It must be running, and your user must be able to run `docker` without `sudo`. |
+| Nuclei, Nikto, OWASP ZAP, testssl.sh | Deeper vulnerability, web and TLS scanning | Only the ones you name in `--tools` | **Downloaded automatically** by Docker, as described below. |
+
+### The Docker scanners
+
+Nothing is downloaded when you install OmniVision or run a normal scan. A scanner image is downloaded only the first time you name that scanner in `--tools`. Docker pulls it from its official registry, keeps it, and reuses it on later runs.
+
+| `--tools` name | Finds | Image | Approx. download |
+| --- | --- | --- | --- |
+| `nuclei` | Known vulnerabilities and misconfigurations from community templates | `projectdiscovery/nuclei:latest` | 0.9 GB |
+| `nikto` | Web server misconfigurations and dangerous files | `ghcr.io/sullo/nikto:latest` | 50 MB |
+| `zap` | OWASP ZAP baseline scan (passive web application issues) | `ghcr.io/zaproxy/zaproxy:stable` | 2.2 GB |
+| `testssl` | In-depth TLS configuration review | `ghcr.io/testssl/testssl.sh:latest` | 35 MB |
+
+Things to know:
+
+- **First run is slow.** The download counts against `--tool-timeout` (default 900 seconds per tool). On a slow connection, pull the images beforehand so the scan does not time out:
+
+  ```bash
+  docker pull projectdiscovery/nuclei:latest
+  docker pull ghcr.io/sullo/nikto:latest
+  docker pull ghcr.io/zaproxy/zaproxy:stable
+  docker pull ghcr.io/testssl/testssl.sh:latest
+  ```
+
+- **Nuclei also downloads its templates** on its first run, which adds a few minutes. They are stored in a Docker volume named `omnivision-nuclei` and reused afterwards.
+- **Images are not updated automatically.** Run the `docker pull` commands again to get newer versions.
+- **To remove everything:** `docker rmi` the four images and `docker volume rm omnivision-nuclei`.
+- **These scanners are intrusive** and can take several minutes each. They run only against domain targets, never in `--passive` mode, and only when you ask for them.
+- If Docker is missing or not running, the report shows an error for that scanner and the rest of the scan completes normally.
 
 ## Reports
 
