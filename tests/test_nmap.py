@@ -142,3 +142,19 @@ def test_run_nmap_retries_without_scripts_when_the_script_engine_fails(monkeypat
     result = run(run_nmap("203.0.113.10", ["-Pn", "-sV", "--script=ssl-enum-ciphers"], executable="/usr/bin/nmap"))
     assert commands[1] == ["/usr/bin/nmap", "-Pn", "-sV", "-oX", "-", "203.0.113.10"]
     assert "error" not in result and len(result["services"]) == 3 and "scripts failed" in result["note"]
+
+
+def test_run_nmap_falls_back_to_a_plain_port_scan_when_service_detection_also_fails(monkeypatch):
+    commands = []
+    failure = FakeProcess(stderr=b"Unexpected error in NSE_TYPE_READ callback.", returncode=1)
+    processes = [failure, FakeProcess(stderr=b"Unexpected error in NSE_TYPE_READ callback.", returncode=1),
+                 FakeProcess(stdout=XML.encode())]
+
+    async def fake_exec(*command, **kwargs):
+        commands.append(list(command))
+        return processes[len(commands) - 1]
+
+    monkeypatch.setattr(nmap.asyncio, "create_subprocess_exec", fake_exec)
+    result = run(run_nmap("203.0.113.10", ["-Pn", "-sV", "--script=ssl-enum-ciphers"], executable="/usr/bin/nmap"))
+    assert commands[2] == ["/usr/bin/nmap", "-Pn", "-oX", "-", "203.0.113.10"]
+    assert "error" not in result and len(result["services"]) == 3 and "only open ports" in result["note"]

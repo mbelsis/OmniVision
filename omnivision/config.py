@@ -168,6 +168,8 @@ class Settings:
 
     # Passive mode sends nothing to the target beyond ordinary DNS and web requests.
     passive: bool = False
+    # Also port-scan servers that only subdomains point at (never CDN edges or shared hosting).
+    scan_subdomain_hosts: bool = False
     # Docker-based scanners to run: any of "nuclei", "nikto", "zap", "testssl".
     tools: List[str] = field(default_factory=list)
     tool_timeout: float = 900.0

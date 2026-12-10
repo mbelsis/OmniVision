@@ -53,6 +53,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--passive", action="store_true",
                         help="Passive mode: no port scan, zone transfer attempt, SMTP probe, "
                         "sensitive-file probing or external scanners")
+    parser.add_argument("--scan-subdomains", action="store_true",
+                        help="Also port-scan servers that only subdomains point at "
+                             "(CDN edges and shared hosting servers are never scanned)")
     parser.add_argument("--tools", default="",
                         help="Comma-separated Docker scanners to run against a domain: "
                         f"{', '.join(AVAILABLE_TOOLS)} (or 'all'). These are intrusive")
@@ -166,6 +169,7 @@ def build_settings(args: argparse.Namespace, env: Optional[Dict[str, str]] = Non
     )
     settings.company = args.company.strip()
     settings.passive = args.passive
+    settings.scan_subdomain_hosts = args.scan_subdomains
     settings.tools = parse_tools(args.tools)
     settings.tool_timeout = args.tool_timeout
     settings.skip = [name.strip() for name in args.skip.split(",") if name.strip()]
@@ -205,6 +209,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         parse_tools(args.tools)
     except ValueError as exc:
         parser.error(str(exc))
+    if args.passive and args.scan_subdomains:
+        parser.error("--scan-subdomains cannot be combined with --passive")
     if args.passive and args.tools:
         parser.error("--tools cannot be combined with --passive")
 

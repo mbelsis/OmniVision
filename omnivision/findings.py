@@ -49,6 +49,55 @@ def risk_level(score: float) -> str:
     return "INFO"
 
 
+def overall_risk_level(score: float, findings: Iterable[Mapping[str, object]]) -> str:
+    """The level for a score, held to one step above the worst scored finding.
+
+    Many small findings add up, but a target whose worst problem is MEDIUM
+    is not CRITICAL however long the list is.
+    """
+    level = risk_level(score)
+    ranks = [SEVERITY_ORDER.index(str(f.get("severity", "INFO")).upper())
+             for f in findings
+             if isinstance(f.get("risk_key"), str) and str(f.get("severity", "")).upper() in SEVERITY_ORDER]
+    if not ranks:
+        return level
+    ceiling = max(0, min(ranks) - 1)
+    return SEVERITY_ORDER[max(SEVERITY_ORDER.index(level), ceiling)]
+
+
+# A scanner alert that repeats a built-in finding: (words in the alert, words in the built-in finding).
+DUPLICATE_TOPICS = (
+    (("strict-transport-security", "hsts"), ("hsts",)),
+    (("x-content-type-options",), ("x-content-type-options",)),
+    (("x-frame-options", "clickjacking"), ("x-frame-options",)),
+    (("content security policy (csp) header not set", "content-security-policy header not set"),
+     ("no content-security-policy header",)),
+)
+DUPLICATE_NOTE = "[already reported above, not scored]"
+
+
+def unscore_duplicate_tool_findings(findings: List[Finding]) -> List[Finding]:
+    """Stop counting external-scanner alerts that repeat a built-in finding.
+
+    The alert stays in the report, without a score, so the same missing
+    header is not paid for twice.
+    """
+    def from_tool(finding: Mapping[str, object]) -> bool:
+        return str(finding.get("category", "")).startswith("Web Vulnerability")
+
+    native = [str(f.get("finding", "")).lower() for f in findings if not from_tool(f)]
+    result = []
+    for finding in findings:
+        text = str(finding.get("finding", "")).lower()
+        if from_tool(finding) and "risk_key" in finding and any(
+                any(word in text for word in alert) and any(word in own for own in native for word in builtin)
+                for alert, builtin in DUPLICATE_TOPICS):
+            finding = {k: v for k, v in finding.items() if k != "risk_key"}
+            finding["finding"] = f"{finding['finding']} {DUPLICATE_NOTE}"
+        result.append(finding)
+    return result
+
+
 def group_by_severity(findings: Iterable[Mapping[str, object]]) -> Dict[str, List[Mapping[str, object]]]:
     """Group findings by severity, most severe first. Unknown severities go to INFO."""
     groups: Dict[str, List[Mapping[str, object]]] = {name: [] for name in SEVERITY_ORDER}

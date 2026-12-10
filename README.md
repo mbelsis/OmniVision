@@ -99,6 +99,7 @@ omnivision [options] target
 | Parameter | What it does | Why you would use it |
 | --- | --- | --- |
 | `--passive` | Turns off everything intrusive: the nmap port scan, zone-transfer and open-resolver tests, the mail-server STARTTLS probe, sensitive-file probing, deprecated-TLS probing and the Docker scanners. | Use it for a first look, for frequent monitoring, or when you must not send unusual traffic to the target. Results then rely on DNS, ordinary web requests and third-party data. |
+| `--scan-subdomains` | Also port-scans servers that only a subdomain points at (for example `vpn.example.com` on its own address). Cannot be combined with `--passive`. | By default such servers are looked up in third-party data only, because a subdomain can point at someone else's infrastructure. Turn this on when you know those hosts are yours. CDN edges and shared hosting servers are still never scanned. |
 | `--tools LIST` | Runs Docker-based scanners against a domain target. Comma-separated: `nuclei`, `nikto`, `zap`, `testssl`, or `all`. Cannot be combined with `--passive`. | They find web and TLS vulnerabilities the built-in checks do not look for. They are off by default because they are intrusive, slow and need Docker. |
 | `--tool-timeout N` | Seconds allowed for each Docker scanner. Default 900. | Raise it for large sites or for the first run, when the image download counts against this time. Lower it to cap how long a scan can take. |
 | `--skip LIST` | Leaves out the named checks. Comma-separated; the accepted names are listed below this table. | Speeds up a scan, avoids a slow or irrelevant check (typosquatting is the slowest), or narrows the report to one topic. |
@@ -366,7 +367,7 @@ omnivision example.com --passive --no-progress || echo "scan failed"
 
 How addresses are handled:
 
-- **Hosts behind subdomains.** Subdomains often point at servers the main domain does not (an old site, a staging server, a VPN gateway). Each such address is looked up in the third-party sources and listed in the report with its host names. It is never port-scanned automatically, because it may be shared or third-party hosting; run OmniVision against that host name to scan it.
+- **Hosts behind subdomains.** Subdomains often point at servers the main domain does not (an old site, a staging server, a VPN gateway). Each such address is looked up in the third-party sources and listed in the report with its host names. It is not port-scanned by default, because it may be shared or third-party hosting. Add `--scan-subdomains` when you know those hosts are yours; CDN edges and shared hosting servers are still left alone.
 - **CDN edges are not port-scanned.** When an address belongs to a CDN such as Cloudflare, a port scan would describe the CDN, not your server, so it is skipped.
 - **Shared hosting is reported but not scored.** If an address is a hosting provider's shared server, its open ports and vulnerabilities are shown as information only: they belong to the provider's platform, not to you.
 
@@ -466,6 +467,11 @@ Things to know:
 ## Reports
 
 Each report has a risk level and score, a per-category breakdown, findings by severity, per-IP details, one section per check, and recommendations. Severity levels are CRITICAL, HIGH, MEDIUM, LOW and INFO. Scoring weights live in `omnivision/config.py`.
+
+The score is the sum of the weights of all scored findings, and the level follows from it (above 100 CRITICAL, above 70 HIGH, above 40 MEDIUM, above 10 LOW). Two rules keep a long list of small findings from overstating the result:
+
+- **The level is held to one step above the worst finding.** A target whose worst finding is MEDIUM is rated HIGH at most, whatever the score.
+- **Repeated alerts are not counted twice.** When a Docker scanner such as ZAP reports something the built-in checks already found (a missing HSTS, `X-Content-Type-Options`, `X-Frame-Options` or Content-Security-Policy header), the alert stays in the report marked `[already reported above, not scored]`.
 
 ## Development
 

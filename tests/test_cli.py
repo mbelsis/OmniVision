@@ -171,3 +171,9 @@ def test_company_and_hibp_key_reach_the_settings():
     assert (settings.company, settings.hibp_api_key) == ("Example Ltd", "abc")
     args = cli.build_parser().parse_args(["example.com", "--hibp-key", "flag"])
     assert cli.build_settings(args, {"HIBP_API_KEY": "abc"}).hibp_api_key == "flag"
+
+
+def test_scan_subdomains_flag():
+    args = cli.build_parser().parse_args(["example.com", "--scan-subdomains"])
+    assert cli.build_settings(args, {}).scan_subdomain_hosts is True
+    assert cli.build_settings(cli.build_parser().parse_args(["example.com"]), {}).scan_subdomain_hosts is False

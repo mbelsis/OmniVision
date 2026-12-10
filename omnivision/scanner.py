@@ -32,7 +32,8 @@ from .checks.http_headers import check_http_headers
 from .checks.nmap import WEAK_CIPHER_GRADES, run_nmap
 from .checks.tls import check_ssl_cert, evaluate_tls
 from .config import CRITICAL_SERVICES, Settings
-from .findings import calculate_risk_score, make_finding, risk_level, summarize_categories
+from .findings import (calculate_risk_score, make_finding, overall_risk_level, summarize_categories,
+                       unscore_duplicate_tool_findings)
 from .intel.abuseipdb import abuseipdb_lookup
 from .intel.censys import censys_lookup
 from .intel.otx import otx_lookup
@@ -230,7 +231,7 @@ def compile_findings(results: Dict, now: Optional[datetime] = None) -> List[Dict
         findings.extend(typosquatting_findings(results.get("typosquatting", {})))
         for tool_result in (results.get("external_tools") or {}).values():
             findings.extend(tool_result.get("findings") or [])
-    return findings
+    return unscore_duplicate_tool_findings(findings)
 
 
 async def _guarded(name: str, awaitable: Awaitable[Dict], progress: Optional[ProgressTracker]) -> Dict:
@@ -285,7 +286,9 @@ class ScanContext:
 
 CDN_EDGE_NOTE = "Port scan skipped: this address is a CDN edge, so a scan would describe the CDN, not your server"
 SUBDOMAIN_HOST_NOTE = ("Not port-scanned: found through a subdomain and may be shared or third-party "
-                       "hosting. Run omnivision against the host name to scan it")
+                       "hosting. Use --scan-subdomains to port-scan such hosts")
+SHARED_HOST_NOTE = ("Not port-scanned: this is a shared hosting server that belongs to the provider "
+                    "and serves other customers")
 
 
 def subdomain_hosts(section: Dict, known_ips: Sequence[str], limit: int) -> Dict[str, List[str]]:
@@ -324,7 +327,7 @@ def outside_cdn_finding(ip_results: Dict[str, Dict]) -> Optional[Dict]:
 
 
 async def _scan_ip(context: ScanContext, ip: str, semaphore: asyncio.Semaphore,
-                   port_scan: bool = True) -> Dict:
+                   port_scan: bool = True, from_subdomain: bool = False) -> Dict:
     session, settings = context.session, context.settings
     retry = {
         "timeout": settings.request_timeout,
@@ -358,6 +361,8 @@ async def _scan_ip(context: ScanContext, ip: str, semaphore: asyncio.Semaphore,
             result["nmap"] = {"error": "Port scan skipped", "skipped": True, "services": []}
         elif "cdn" in (result.get("internetdb", {}).get("tags") or []):
             result["nmap"] = {"error": CDN_EDGE_NOTE, "skipped": True, "services": []}
+        elif from_subdomain and shared_hosting_provider(result):
+            result["nmap"] = {"error": SHARED_HOST_NOTE, "skipped": True, "services": []}
         else:
             result["nmap"] = await run_nmap(ip, settings.nmap_args, settings.nmap_timeout)
         return result
@@ -504,7 +509,9 @@ async def analyze_target(
                 # Subdomains often point at servers the main domain does not: look those up too.
                 extra = subdomain_hosts(results["subdomains"], ips, settings.max_hosts)
                 scans = await asyncio.gather(*(
-                    _guarded(f"IP scan {ip}", _scan_ip(context, ip, semaphore, port_scan=False), None)
+                    _guarded(f"IP scan {ip}", _scan_ip(
+                        context, ip, semaphore, port_scan=settings.scan_subdomain_hosts,
+                        from_subdomain=True), None)
                     for ip in extra))
                 for (ip, names), outcome in zip(extra.items(), scans):
                     if "error" in outcome and "nmap" not in outcome:
@@ -551,7 +558,7 @@ async def analyze_target(
 
         results["findings"] = compile_findings(results, datetime.now(timezone.utc))
         results["risk_score"] = calculate_risk_score(results["findings"])
-        results["risk_level"] = risk_level(results["risk_score"])
+        results["risk_level"] = overall_risk_level(results["risk_score"], results["findings"])
         results["category_summary"] = summarize_categories(results["findings"])
         progress.update(message="Analysis complete")
     finally:
