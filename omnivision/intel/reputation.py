@@ -12,6 +12,8 @@ from urllib.parse import urlsplit
 from ..feeds import FeedCache
 from ..findings import make_finding
 from ..http import get_json, post_json
+from .threatfox import describe as describe_threatfox
+from .threatfox import threatfox_findings, threatfox_lookup
 
 logger = logging.getLogger(__name__)
 
@@ -50,11 +52,43 @@ async def check_urlhaus(session: Any, domain: str, auth_key: str, timeout: float
     if data.get("query_status") != "ok":
         return {"listed": False, "urls": 0, "online": 0}
     urls = data.get("urls") or []
+    try:
+        total = int(data.get("url_count") or 0)     # the urls list can be shorter than the total
+    except (TypeError, ValueError):
+        total = 0
     return {
-        "listed": bool(urls),
-        "urls": len(urls),
+        "listed": bool(urls) or total > 0,
+        "urls": max(total, len(urls)),
         "online": sum(1 for u in urls if isinstance(u, dict) and u.get("url_status") == "online"),
+        "first_seen": data.get("firstseen"),
     }
+
+
+def urlhaus_finding(target: str, urlhaus: Dict) -> Dict:
+    """Live malware hosting is critical; a record with nothing online is history worth reviewing."""
+    if urlhaus.get("online"):
+        return make_finding(
+            "CRITICAL", "Malware",
+            f"URLhaus lists {urlhaus['urls']} malware URLs on {target} "
+            f"({urlhaus['online']} currently online)", "threat_intel.malware_listed")
+    since = f" since {str(urlhaus['first_seen'])[:10]}" if urlhaus.get("first_seen") else ""
+    return make_finding(
+        "MEDIUM", "Malware",
+        f"URLhaus has recorded {urlhaus['urls']} malware URLs on {target}{since}; none are online "
+        f"now. Confirm the cause was found and removed", "threat_intel.malware_history")
+
+
+async def check_ip_abusech(session: Any, ip: str, auth_key: str, timeout: float = 15.0) -> Dict:
+    """URLhaus and ThreatFox records for one address. Needs the abuse.ch Auth-Key."""
+    if not auth_key:
+        return {"skipped": True}
+    urlhaus = await check_urlhaus(session, ip, auth_key, timeout)
+    threatfox = await threatfox_lookup(session, ip, auth_key, timeout)
+    findings: List[Dict] = []
+    if urlhaus.get("listed"):
+        findings.append(urlhaus_finding(ip, urlhaus))
+    findings.extend(threatfox_findings(ip, threatfox))
+    return {"urlhaus": urlhaus, "threatfox": threatfox, "findings": findings}
 
 
 async def check_virustotal(session: Any, domain: str, api_key: str, timeout: float = 15.0) -> Dict:
@@ -134,13 +168,17 @@ async def check_domain_reputation(
     sources["urlhaus"] = urlhaus
     if urlhaus.get("listed"):
         lines.append(f"URLhaus: LISTED ({urlhaus['urls']} URLs, {urlhaus['online']} online)")
-        findings.append(
-            make_finding("CRITICAL" if urlhaus["online"] else "HIGH", "Malware",
-                         f"URLhaus lists {urlhaus['urls']} malware URLs on {domain} "
-                         f"({urlhaus['online']} currently online)", "threat_intel.malware_listed")
-        )
+        findings.append(urlhaus_finding(domain, urlhaus))
     elif not urlhaus.get("skipped"):
         lines.append(f"URLhaus: {urlhaus.get('error', 'not listed')}")
+
+    threatfox = await threatfox_lookup(session, domain, abusech_auth_key, timeout)
+    sources["threatfox"] = threatfox
+    if threatfox.get("listed"):
+        lines.append(f"ThreatFox: LISTED - {describe_threatfox(threatfox)}")
+        findings.extend(threatfox_findings(domain, threatfox))
+    elif not threatfox.get("skipped"):
+        lines.append(f"ThreatFox: {threatfox.get('error', 'not listed')}")
 
     virustotal = await check_virustotal(session, domain, virustotal_api_key, timeout)
     sources["virustotal"] = virustotal
@@ -169,7 +207,8 @@ async def check_domain_reputation(
     elif not safebrowsing.get("skipped"):
         lines.append(f"Google Safe Browsing: {safebrowsing.get('error', 'not listed')}")
 
-    skipped = [name for name in ("urlhaus", "virustotal", "safebrowsing") if sources[name].get("skipped")]
+    skipped = [name for name in ("urlhaus", "threatfox", "virustotal", "safebrowsing")
+               if sources[name].get("skipped")]
     if skipped:
         lines.append(f"Not checked (no API key): {', '.join(skipped)}")
 

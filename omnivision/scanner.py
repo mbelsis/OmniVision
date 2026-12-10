@@ -21,7 +21,7 @@ from .intel.blocklists import IpFeeds, check_domain_dnsbl, check_ip_blacklists
 from .intel.hibp import check_breaches
 from .intel.internetdb import internetdb_findings, internetdb_lookup
 from .intel.rdap import check_domain_registration
-from .intel.reputation import check_domain_reputation
+from .intel.reputation import check_domain_reputation, check_ip_abusech
 from .intel.vulns import cve_findings, enrich_cves
 from .checks.cloud import check_cloud_exposure
 from .checks.ct_logs import check_certificate_logs
@@ -86,6 +86,7 @@ def ip_findings(ip: str, ip_result: Dict, enrichment: Optional[Dict[str, Dict]] 
         findings.extend(cve_findings(ip, vulns, enrichment or {}))
     findings.extend(internetdb_findings(ip, ip_result.get("internetdb", {})))
     findings.extend(ip_result.get("blacklists", {}).get("findings") or [])
+    findings.extend(ip_result.get("abusech", {}).get("findings") or [])
     if vulns:
         findings.append(
             make_finding(
@@ -334,6 +335,9 @@ async def _scan_ip(context: ScanContext, ip: str, semaphore: asyncio.Semaphore,
                 result["internetdb"] = await internetdb_lookup(session, ip, **retry)
             if context.enabled("blacklists"):
                 result["blacklists"] = await check_ip_blacklists(ip, context.ip_feeds)
+                if settings.abusech_auth_key:
+                    result["abusech"] = await check_ip_abusech(
+                        session, ip, settings.abusech_auth_key, settings.request_timeout)
             if context.enabled("routing"):
                 result["network"] = await context.network.for_ip(ip)
         else:

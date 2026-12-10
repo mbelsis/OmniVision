@@ -282,3 +282,18 @@ def test_provider_owned_findings_produce_no_fix_it_recommendations():
                      "subdomains.shared_hosting"),
     ]))
     assert "firewalls" not in text and "Move sites off shared hosting" in text
+
+
+def test_abusech_is_queried_per_address_only_with_a_key(stub):
+    listed = {"urlhaus": {"listed": False}, "threatfox": {"listed": True}, "findings": [
+        make_finding("CRITICAL", "Malware", "ThreatFox records x as malware infrastructure", "threat_intel.malware_listed")]}
+    calls = stub(check_ip_abusech=listed)
+    results = scan(passive=True)
+    assert "check_ip_abusech" not in [name for name, _ in calls]
+    assert "abusech" not in results["ip_results"][APEX]
+
+    results = scan(passive=True, abusech_auth_key="K")
+    assert results["ip_results"][ORIGIN]["abusech"]["threatfox"]["listed"]
+    assert "threat_intel.malware_listed" in [f.get("risk_key") for f in results["findings"]]
+    assert ip_extra_lines(results["ip_results"][APEX])[-2:] != [] and \
+        "abuse.ch: URLhaus clean, ThreatFox LISTED" in ip_extra_lines(results["ip_results"][APEX])

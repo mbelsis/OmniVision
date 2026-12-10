@@ -42,6 +42,7 @@ RISK_WEIGHTS: Dict[str, object] = {
         "malware": 25,
         "phishing_listed": 40,
         "malware_listed": 40,
+        "malware_history": 15,
         "vendor_flagged": 25,
     },
     "vulnerabilities": {

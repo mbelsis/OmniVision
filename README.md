@@ -128,7 +128,7 @@ omnivision [options] target
 | `--otx-key KEY` | AlienVault OTX API key. Environment variable: `OTX_API_KEY`. | Shows whether the domain appears in community threat reports. |
 | `--censys-id ID`, `--censys-secret SECRET` | Censys API credentials; both are required. Environment variables: `CENSYS_API_ID`, `CENSYS_API_SECRET`. | A second, independent view of open ports and services. |
 | `--virustotal-key KEY` | VirusTotal API key. Environment variable: `VIRUSTOTAL_API_KEY`. | Shows whether security vendors flag your domain as malicious. |
-| `--abusech-key KEY` | abuse.ch Auth-Key. Environment variable: `ABUSECH_AUTH_KEY`. | Checks URLhaus for malware hosted on your domain. |
+| `--abusech-key KEY` | abuse.ch Auth-Key. Environment variable: `ABUSECH_AUTH_KEY`. | Checks URLhaus and ThreatFox for malware hosted on, or controlled from, your domain and each of its addresses. |
 | `--safebrowsing-key KEY` | Google Safe Browsing API key. Environment variable: `GOOGLE_SAFE_BROWSING_KEY`. | Shows whether browsers warn visitors away from your site. |
 
 **Other**
@@ -412,7 +412,7 @@ The file holds secrets. Do not commit or share it; `.gitignore` already excludes
 | `OTX_API_KEY` | `--otx-key` | AlienVault OTX threat pulses |
 | `CENSYS_API_ID`, `CENSYS_API_SECRET` | `--censys-id`, `--censys-secret` | Censys host data |
 | `VIRUSTOTAL_API_KEY` | `--virustotal-key` | Vendor detections for the domain |
-| `ABUSECH_AUTH_KEY` | `--abusech-key` | URLhaus malware-hosting listings |
+| `ABUSECH_AUTH_KEY` | `--abusech-key` | abuse.ch URLhaus (malware hosted on your domain or addresses) and ThreatFox (your domain or addresses recorded as botnet command servers or other malware infrastructure) |
 | `GOOGLE_SAFE_BROWSING_KEY` | `--safebrowsing-key` | Google Safe Browsing status |
 
 ## External tools and prerequisites

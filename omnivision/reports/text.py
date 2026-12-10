@@ -102,6 +102,13 @@ def ip_extra_lines(ip_result: Dict) -> List[str]:
         listed = dnsbl.get("listed_on") or []
         lines.append(f"DNS Blocklists: {'listed on ' + ', '.join(listed) if listed else 'clean'} "
                      f"({dnsbl['checked']} checked)")
+    abusech = ip_result.get("abusech") or {}
+    if abusech and not abusech.get("skipped"):
+        parts = []
+        for label, key in (("URLhaus", "urlhaus"), ("ThreatFox", "threatfox")):
+            source = abusech.get(key) or {}
+            parts.append(f"{label} {'error' if source.get('error') else 'LISTED' if source.get('listed') else 'clean'}")
+        lines.append(f"abuse.ch: {', '.join(parts)}")
     hits = [name for name, hit in (blacklists.get("feeds") or {}).items() if hit]
     if hits:
         lines.append(f"Threat Feeds: listed in {', '.join(hits)}")
