@@ -170,14 +170,53 @@ def test_otx_without_key():
 def test_otx_clean_domain():
     session = otx_session()
     result = run(otx_lookup(session, "example.com", "KEY", **FAST))
-    assert result == {"pulse_count": 0, "malware_count": 0, "findings": []}
+    assert (result["pulse_count"], result["malware_count"], result["findings"]) == (0, 0, [])
+    assert result["report"]["lines"][0] == "Community reports naming the domain: none"
     assert all(call["headers"] == {"X-OTX-API-KEY": "KEY"} for call in session.calls)
 
 
-def test_otx_pulses_and_malware_are_scored():
-    result = run(otx_lookup(otx_session(pulses=3, malware=2), "example.com", "KEY", **FAST))
-    assert [f["risk_key"] for f in result["findings"]] == ["threat_intel.otx_pulses", "threat_intel.malware"]
-    assert [f["severity"] for f in result["findings"]] == ["MEDIUM", "HIGH"]
+def otx_general(pulses, validation=()):
+    base = "https://otx.alienvault.com/api/v1/indicators/domain/example.com/"
+    return FakeSession({
+        base + "general": FakeResponse(200, {"validation": list(validation),
+                                             "pulse_info": {"count": len(pulses), "pulses": pulses}}),
+        base + "malware": FakeResponse(200, {"count": 11}),
+    })
+
+
+PULSES = [
+    {"name": "Old list", "created": "2023-01-25T10:00:00", "author": {"username": "alice"}, "id": "aaa", "tags": ["x"]},
+    {"name": "CVD pointer", "created": "2026-05-01T10:00:00", "author": {"username": "bob"}, "id": "bbb"},
+]
+
+
+def test_otx_reports_are_named_and_treated_as_leads_not_proof():
+    result = run(otx_lookup(otx_general(PULSES), "example.com", "KEY", **FAST))
+    pulse, samples = result["findings"]
+    assert pulse["severity"] == "LOW" and pulse["risk_key"] == "threat_intel.otx_pulses"
+    assert '2 community threat reports' in pulse["finding"] and '"CVD pointer"; "Old list"' in pulse["finding"]
+    # Samples that merely contacted the domain are information, never a scored malware finding.
+    assert samples["severity"] == "INFO" and "risk_key" not in samples and "11 malware samples" in samples["finding"]
+    lines = result["report"]["lines"]
+    assert lines[1] == "  2026-05-01 - CVD pointer by bob" and lines[2] == "    https://otx.alienvault.com/pulse/bbb"
+    assert result["report"]["title"].startswith("COMMUNITY THREAT REPORTS")
+
+
+def test_otx_well_known_domains_are_not_scored():
+    result = run(otx_lookup(otx_general(PULSES, [{"source": "whitelist", "name": "Whitelisted domain"}]),
+                            "example.com", "KEY", **FAST))
+    assert result["whitelisted"] is True
+    assert [f["severity"] for f in result["findings"]] == ["INFO", "INFO"]
+    assert all("risk_key" not in f for f in result["findings"])
+    assert "OTX lists this domain as well-known and legitimate" in result["report"]["lines"]
+
+
+def test_otx_count_without_details_and_many_reports():
+    result = run(otx_lookup(otx_session(pulses=3, malware=0), "example.com", "KEY", **FAST))
+    assert "3 community threat reports on AlienVault OTX. Review" in result["findings"][0]["finding"]
+    many = [{"name": f"P{i}", "created": f"2026-01-{i + 10}"} for i in range(8)]
+    result = run(otx_lookup(otx_general(many), "example.com", "KEY", **FAST))
+    assert "and 5 more" in result["findings"][0]["finding"] and "  ... and 3 more" in result["report"]["lines"]
 
 
 def test_otx_handles_null_fields_and_errors():

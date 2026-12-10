@@ -411,7 +411,7 @@ The file holds secrets. Do not commit or share it; `.gitignore` already excludes
 | --- | --- | --- |
 | `SHODAN_API_KEY` | `--shodan-key` | Full Shodan host data: organization, country, operating system and Shodan's own port and vulnerability records |
 | `ABUSEIPDB_API_KEY` | `--abuseipdb-key` | Abuse confidence score per IP |
-| `OTX_API_KEY` | `--otx-key` | AlienVault OTX threat pulses |
+| `OTX_API_KEY` | `--otx-key` | Community threat reports on AlienVault OTX that name your domain, listed with titles and links. Anyone can publish one, so they are leads to review, not proof. OTX does not reject a wrong key, so a typing mistake goes unnoticed |
 | `CENSYS_API_ID`, `CENSYS_API_SECRET` | `--censys-id`, `--censys-secret` | Censys host data |
 | `VIRUSTOTAL_API_KEY` | `--virustotal-key` | Which security vendors flag the domain as malicious or suspicious. Uses one lookup per scan |
 | `ABUSECH_AUTH_KEY` | `--abusech-key` | abuse.ch URLhaus (malware hosted on your domain or addresses) and ThreatFox (your domain or addresses recorded as botnet command servers or other malware infrastructure) |
