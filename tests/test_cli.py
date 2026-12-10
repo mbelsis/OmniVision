@@ -81,7 +81,7 @@ def test_prompt_only_asks_for_missing_keys():
 
     settings = Settings(shodan_api_key="have", censys_api_token="tok")
     cli.prompt_for_api_keys(settings, ask)
-    assert len(asked) == 6 and "AbuseIPDB" in asked[0] and "OTX" in asked[1] and "VirusTotal" in asked[2]
+    assert len(asked) == 7 and "AbuseIPDB" in asked[0] and "OTX" in asked[1] and "VirusTotal" in asked[2]
     assert settings.shodan_api_key == "have" and settings.abuseipdb_api_key == "typed"
 
 
@@ -89,7 +89,7 @@ def test_prompt_asks_for_every_missing_key_once():
     asked = []
     settings = Settings()
     cli.prompt_for_api_keys(settings, lambda prompt: asked.append(prompt) or "")
-    assert len(asked) == 8 and any("Censys personal access token" in prompt for prompt in asked)
+    assert len(asked) == 9 and any("Censys personal access token" in prompt for prompt in asked)
 
 
 def test_legacy_censys_credentials_trigger_a_warning(caplog):

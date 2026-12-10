@@ -131,6 +131,7 @@ omnivision [options] target
 | `--virustotal-key KEY` | VirusTotal API key. Environment variable: `VIRUSTOTAL_API_KEY`. | Shows whether security vendors flag your domain as malicious. |
 | `--abusech-key KEY` | abuse.ch Auth-Key. Environment variable: `ABUSECH_AUTH_KEY`. | Checks URLhaus and ThreatFox for malware hosted on, or controlled from, your domain and each of its addresses. |
 | `--hibp-key KEY` | Have I Been Pwned API key. Environment variable: `HIBP_API_KEY`. | Adds the number of your email addresses found in breaches and the accounts found in infostealer logs. Works only for domains you have verified in your Have I Been Pwned dashboard. |
+| `--ransomware-live-key KEY` | ransomware.live API key. Environment variable: `RANSOMWARE_LIVE_API_KEY`. | Optional. The leak-site check works without it; the key adds details for a listing: how much data the group claims, the ransom, and how many staff and customer passwords were captured by malware. |
 | `--safebrowsing-key KEY` | Google Safe Browsing API key. Environment variable: `GOOGLE_SAFE_BROWSING_KEY`. | Shows whether browsers warn visitors away from your site. |
 
 **Other**
@@ -419,6 +420,7 @@ The file holds secrets. Do not commit or share it; `.gitignore` already excludes
 | `VIRUSTOTAL_API_KEY` | `--virustotal-key` | Which security vendors flag the domain as malicious or suspicious. Uses one lookup per scan |
 | `ABUSECH_AUTH_KEY` | `--abusech-key` | abuse.ch URLhaus (malware hosted on your domain or addresses) and ThreatFox (your domain or addresses recorded as botnet command servers or other malware infrastructure) |
 | `HIBP_API_KEY` | `--hibp-key` | Have I Been Pwned domain search: how many email addresses at your domain appear in breaches (counted per breach, addresses are not listed) and which accounts appear in infostealer logs. You must first add and verify the domain at haveibeenpwned.com/DomainSearch; infostealer logs need a Pro subscription. Without a key the tool still lists breaches of the domain itself |
+| `RANSOMWARE_LIVE_API_KEY` | `--ransomware-live-key` | Extra detail for ransomware leak-site listings (data claimed, ransom, passwords captured by malware, from Hudson Rock). The key is free at ransomware.live/my. The check itself needs no key, and falls back to the public index when the keyed service does not answer |
 | `GOOGLE_SAFE_BROWSING_KEY` | `--safebrowsing-key` | Whether Google Safe Browsing flags the domain or any discovered subdomain, which makes browsers show a warning page. Only site-level listings are found: a listing for one specific page inside a site is not |
 
 ## External tools and prerequisites

@@ -461,7 +461,8 @@ async def analyze_target(
                 "domain_blacklists": lambda: check_domain_dnsbl(domain),
                 "registration": lambda: check_domain_registration(session, domain, timeout),
                 "breaches": lambda: check_breaches(session, domain, timeout, api_key=settings.hibp_api_key),
-                "leak_sites": lambda: check_leak_sites(session, domain, settings.company, timeout),
+                "leak_sites": lambda: check_leak_sites(
+                    session, domain, settings.company, timeout, api_key=settings.ransomware_live_api_key),
                 "otx": lambda: otx_lookup(
                     session, domain, settings.otx_api_key, timeout=timeout,
                     attempts=settings.retry_attempts, delay=settings.retry_delay),

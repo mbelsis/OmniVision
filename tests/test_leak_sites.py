@@ -75,3 +75,65 @@ def test_nothing_found_short_names_and_errors():
     session = FakeSession({BASE + "acme.com": FakeResponse(200, [victim("acme.com", "acme.com")]),
                            BASE + "acme": FakeResponse(503)})
     assert keys(run(check_leak_sites(session, "acme.com", now=NOW))["findings"]) == ["dark_web.ransomware_victim"]
+
+
+# --- keyed API ----------------------------------------------------------------
+
+KEYED = leak_sites.KEYED_SEARCH_URL
+
+
+def keyed_victim(**extra):
+    return {"post_title": "acme.com", "group_name": "incransom", "published": "2026-10-06T21:07:00+00:00",
+            "website": "acme.com", "country": "US", "ransom": "None", "data_size": "None", "infostealer": "",
+            "permalink": "https://www.ransomware.live/id/abc", "post_url": "http://xyz.onion/x", **extra}
+
+
+class Flaky(FakeSession):
+    """Answers the keyed API with 403 a set number of times before the real response."""
+
+    def __init__(self, routes, failures):
+        super().__init__(routes)
+        self.failures = failures
+
+    def get(self, url, **kwargs):
+        if url.startswith(KEYED) and self.failures > 0:
+            self.failures -= 1
+            self.calls.append({"url": url, **kwargs})
+            return FakeResponse(403, {"message": "Invalid API key"})
+        return super().get(url, **kwargs)
+
+
+def test_keyed_search_adds_details_and_stolen_credentials():
+    stolen = {"employees": 20, "users": 4, "thirdparties": 3, "last_employee_compromised": "2025-12-15T00:00:00"}
+    session = FakeSession({KEYED: FakeResponse(200, {"victims": [
+        keyed_victim(infostealer=stolen, data_size="120 GB")]})})
+    result = run(check_leak_sites(session, "acme.com", now=NOW, api_key="KEY", retry_delay=0))
+    assert all(call["url"] == KEYED and call["headers"] == {"X-API-KEY": "KEY"} for call in session.calls)
+    assert [call["params"] for call in session.calls] == [{"q": "acme.com"}, {"q": "acme"}]
+    assert keys(result["findings"]) == ["dark_web.ransomware_victim"]
+    entry = result["confirmed"][0]
+    assert entry["group"] == "incransom" and entry["data_size"] == "120 GB" and "ransom" not in entry
+    assert entry["stolen_credentials"]["employees"] == 20
+    lines = result["report"]["lines"]
+    assert "    data claimed: 120 GB" in lines
+    assert any("20 staff, 4 customers, 3 third parties, most recent 2025-12-15" in line for line in lines)
+    assert not any(".onion" in line for line in lines)
+
+
+def test_keyed_search_retries_the_spurious_invalid_key_answer():
+    session = Flaky({KEYED: FakeResponse(200, {"victims": [keyed_victim()]})}, failures=3)
+    result = run(check_leak_sites(session, "abc-acme.com", now=NOW, api_key="KEY", retry_delay=0))
+    assert result["report"]["lines"][0].startswith("Searched for") and "Keyed" not in " ".join(result["report"]["lines"])
+    assert len([c for c in session.calls if c["url"] == KEYED]) >= 4
+
+
+def test_rejected_key_falls_back_to_the_public_index_once():
+    session = FakeSession({KEYED: FakeResponse(403, {"message": "Invalid API key"}),
+                           BASE + "acme.com": FakeResponse(200, [victim("acme.com", "acme.com")]),
+                           BASE + "acme": NONE})
+    result = run(check_leak_sites(session, "acme.com", now=NOW, api_key="BAD", retry_delay=0))
+    assert keys(result["findings"]) == ["dark_web.ransomware_victim"]
+    assert result["report"]["lines"][1] == "Keyed search unavailable (the API key was rejected); used the public index"
+    # The key is tried for the first keyword only, then dropped.
+    assert len([c for c in session.calls if c["url"] == KEYED]) == leak_sites.KEYED_ATTEMPTS
+    assert "BAD" not in str(result)
