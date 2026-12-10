@@ -273,6 +273,7 @@ Result: 2 high, 2 medium, 10 low, 1 info
     <tr><td class="param"><code>--virustotal-key KEY</code></td><td>VirusTotal API key. Environment variable: <code>VIRUSTOTAL_API_KEY</code>.</td><td>Shows whether security vendors flag your domain as malicious.</td></tr>
     <tr><td class="param"><code>--abusech-key KEY</code></td><td>abuse.ch Auth-Key. Environment variable: <code>ABUSECH_AUTH_KEY</code>.</td><td>Checks URLhaus and ThreatFox for malware hosted on, or controlled from, your domain and each of its addresses.</td></tr>
     <tr><td class="param"><code>--hibp-key KEY</code></td><td>Have I Been Pwned API key. Environment variable: <code>HIBP_API_KEY</code>.</td><td>Adds the number of your email addresses found in breaches and the accounts found in infostealer logs. Works only for domains you have verified with Have I Been Pwned.</td></tr>
+    <tr><td class="param"><code>--ransomware-live-key KEY</code></td><td>ransomware.live API key. Environment variable: <code>RANSOMWARE_LIVE_API_KEY</code>.</td><td>Optional. Adds details for a leak-site listing: data claimed, ransom, and passwords captured by malware.</td></tr>
     <tr><td class="param"><code>--safebrowsing-key KEY</code></td><td>Google Safe Browsing API key. Environment variable: <code>GOOGLE_SAFE_BROWSING_KEY</code>.</td><td>Shows whether browsers warn visitors away from your site.</td></tr>
   </table>
   </div>
@@ -337,6 +338,7 @@ Result: 2 high, 2 medium, 10 low, 1 info
     <tr><td><code>VIRUSTOTAL_API_KEY</code></td><td>Which security vendors flag the domain as malicious or suspicious. One lookup per scan; the free key is for non-commercial use</td></tr>
     <tr><td><code>ABUSECH_AUTH_KEY</code></td><td>URLhaus (malware hosted on your domain or addresses) and ThreatFox (recorded as botnet command servers or other malware infrastructure)</td></tr>
     <tr><td><code>HIBP_API_KEY</code></td><td>Have I Been Pwned domain search: email addresses at your domain found in breaches, and accounts found in infostealer logs. The domain must be verified in your Have I Been Pwned dashboard</td></tr>
+    <tr><td><code>RANSOMWARE_LIVE_API_KEY</code></td><td>Extra detail for ransomware leak-site listings. Free key; the check also works without it</td></tr>
     <tr><td><code>GOOGLE_SAFE_BROWSING_KEY</code></td><td>Whether Google Safe Browsing flags the domain or any discovered subdomain (site-level listings only)</td></tr>
   </table>
   </div>
