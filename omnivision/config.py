@@ -73,6 +73,8 @@ RISK_WEIGHTS: Dict[str, object] = {
     "subdomains": {
         "takeover": 30,
         "dangling_cname": 15,
+        "non_production": 5,
+        "shared_hosting": 5,
     },
     "web_security": {
         "no_https_redirect": 10,

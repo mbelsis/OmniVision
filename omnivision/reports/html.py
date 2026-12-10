@@ -9,7 +9,8 @@ from ..checks.tls import days_until
 from ..config import SEVERITY_ORDER
 from ..findings import group_by_severity, summarize_categories
 from .recommendations import build_recommendations
-from .text import CLOUD_SECTIONS, describe_asset, generic_sections, ip_extra_lines
+from .text import (CLOUD_SECTIONS, describe_asset, generic_sections, ip_extra_lines,
+                   protocol_label, recent_certificates)
 
 STYLE = """
     body { font-family: Arial, sans-serif; line-height: 1.6; margin: 0; padding: 20px; color: #333; }
@@ -168,7 +169,7 @@ def format_report_html(results: Dict) -> str:
             if ssl_data.get("cipher_suite"):
                 html.append(_row("Cipher Suite", ssl_data["cipher_suite"]))
             if ssl_data.get("protocol"):
-                html.append(_row("Protocol", ssl_data["protocol"]))
+                html.append(_row("Protocol", protocol_label(ssl_data)))
             html.append("    </table>")
         elif ssl_data.get("error"):
             html.append("    <h2>SSL Certificate</h2>")
@@ -205,7 +206,7 @@ def format_report_html(results: Dict) -> str:
                 html.append(f"    <p>Found {len(certificates)} certificates in transparency logs</p>")
                 html.append("    <table>")
                 html.append("      <tr><th>Issuer</th><th>Subject</th><th>Date</th></tr>")
-                for cert in certificates[:5]:
+                for cert in recent_certificates(certificates):
                     names = ", ".join(str(cert.get("name") or "Unknown").splitlines())
                     html.append(
                         f"      <tr><td>{e(cert.get('issuer') or 'Unknown')}</td><td>{e(names)}</td>"

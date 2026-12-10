@@ -1,6 +1,7 @@
 """Network ownership and routing security: ASN, prefix and RPKI status."""
 from __future__ import annotations
 
+import asyncio
 import ipaddress
 import logging
 from typing import Any, Dict, List, Optional
@@ -12,6 +13,8 @@ from ..http import get_json
 logger = logging.getLogger(__name__)
 
 RPKI_URL = "https://stat.ripe.net/data/rpki-validation/data.json"
+NETWORK_INFO_URL = "https://stat.ripe.net/data/network-info/data.json"
+AS_OVERVIEW_URL = "https://stat.ripe.net/data/as-overview/data.json"
 
 
 def parse_cymru_origin(record: str) -> Optional[Dict]:
@@ -48,6 +51,24 @@ async def lookup_asn(ip: str, lookup: Optional[Lookup] = None) -> Optional[Dict]
         info["name"] = names[0].strip('"').split("|")[-1].strip()
     pointers = await try_lookup(lookup, f"{reversed_ip}.in-addr.arpa", "PTR")
     info["reverse_dns"] = pointers[0] if pointers else None
+    return info
+
+
+async def ripestat_network(session: Any, ip: str, timeout: float = 15.0) -> Optional[Dict]:
+    """Origin ASN and prefix from RIPEstat, for networks where the DNS-based lookup is blocked."""
+    status, data = await get_json(session, NETWORK_INFO_URL, params={"resource": ip},
+                                  timeout=timeout, attempts=2, delay=1.0)
+    if status != 200 or not isinstance(data, dict):
+        return None
+    body = data.get("data") or {}
+    asns, prefix = body.get("asns") or [], body.get("prefix")
+    if not asns or not prefix:
+        return None
+    info: Dict[str, Any] = {"asn": str(asns[0]), "prefix": prefix, "name": None, "reverse_dns": None}
+    status, data = await get_json(session, AS_OVERVIEW_URL, params={"resource": f"AS{asns[0]}"},
+                                  timeout=timeout, attempts=1)
+    if status == 200 and isinstance(data, dict):
+        info["name"] = (data.get("data") or {}).get("holder")
     return info
 
 
@@ -94,15 +115,22 @@ class NetworkInfo:
         self.lookup = lookup
         self.timeout = timeout
         self.networks: Dict[str, Dict] = {}
+        self._pending: Dict[str, "asyncio.Future"] = {}
 
     async def for_ip(self, ip: str) -> Dict:
         info = await lookup_asn(ip, self.lookup)
+        if info is None:
+            info = await ripestat_network(self.session, ip, self.timeout)
         if info is None:
             return {"error": "No routing information found"}
         prefix = info["prefix"]
         if prefix not in self.networks:
             entry = {"asn": info["asn"], "name": info.get("name"), "rpki": None}
             self.networks[prefix] = entry       # reserve before awaiting
-            entry["rpki"] = await rpki_status(self.session, info["asn"], prefix, self.timeout)
+            # Addresses in the same prefix are looked up concurrently; they share one request.
+            self._pending[prefix] = asyncio.ensure_future(
+                rpki_status(self.session, info["asn"], prefix, self.timeout))
+        if prefix in self._pending:
+            self.networks[prefix]["rpki"] = await self._pending[prefix]
         info["rpki"] = self.networks[prefix]["rpki"]
         return info

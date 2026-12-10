@@ -12,6 +12,12 @@ from ..http import make_session
 
 logger = logging.getLogger(__name__)
 
+REPORT_TITLE = "HTTP SECURITY HEADERS"
+SECURITY_HEADERS = (
+    "strict-transport-security", "content-security-policy", "x-frame-options",
+    "x-content-type-options", "referrer-policy", "permissions-policy",
+)
+
 USER_AGENT = "Mozilla/5.0 (compatible; OmniVision security scanner)"
 
 
@@ -96,6 +102,7 @@ async def check_http_headers(domain: str, session: Any = None, timeout: float = 
     except (aiohttp.ClientError, asyncio.TimeoutError) as exc:
         logger.info("HTTP header check failed for %s: %s", domain, exc)
         results["error"] = f"Could not fetch {results['url']}: {type(exc).__name__}"
+        results["report"] = {"title": REPORT_TITLE, "lines": []}
         return results
     finally:
         if own_session:
@@ -103,4 +110,12 @@ async def check_http_headers(domain: str, session: Any = None, timeout: float = 
 
     results["cdn"] = detect_cdn(headers)
     results["findings"] = analyze_headers(headers)
+    lowered = {key.lower() for key in headers}
+    results["present"] = [name for name in SECURITY_HEADERS if name in lowered]
+    results["missing"] = [name for name in SECURITY_HEADERS if name not in lowered]
+    results["report"] = {"title": REPORT_TITLE, "lines": [
+        f"URL: {results.get('final_url') or results['url']} (status {results['status']})",
+        f"Present: {', '.join(results['present']) or 'none'}",
+        f"Missing: {', '.join(results['missing']) or 'none'}",
+    ]}
     return results
