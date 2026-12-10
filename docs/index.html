@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OmniVision - external attack-surface scanner</title>
+<meta name="description" content="Open source scanner that shows what an outsider can learn about your network perimeter: exposed services, exploited vulnerabilities, blacklist and phishing listings, email, DNS, web and TLS weaknesses.">
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<style>
+  :root {
+    --bg: #08111e; --panel: #0e1c30; --panel-2: #0a1524; --line: #1e3450;
+    --text: #e6eef7; --muted: #9fb3c8; --accent: #35e0c2; --accent-ink: #062a25;
+    --crit: #ff5d5d; --high: #ff9a4a; --med: #f2cf4a; --low: #6cb6ff; --code: #cfe3f5;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f5f8fb; --panel: #ffffff; --panel-2: #0e1c30; --line: #d5dfea;
+      --text: #10202f; --muted: #51667b; --accent: #0b8f7a; --accent-ink: #ffffff;
+      --crit: #d92d2d; --high: #c9601a; --med: #9a7a00; --low: #2f6fc0;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--bg); color: var(--text); line-height: 1.6;
+         font-family: -apple-system, "Segoe UI", "Helvetica Neue", Helvetica, Arial, sans-serif; }
+  a { color: var(--accent); }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 0 24px; }
+  header { padding: 56px 0 40px; text-align: center; }
+  header img { width: min(600px, 100%); height: auto; border-radius: 20px; }
+  .lead { font-size: 1.25rem; color: var(--muted); max-width: 720px; margin: 28px auto 0; text-wrap: balance; }
+  .cta { margin-top: 28px; display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+  .btn { display: inline-block; padding: 11px 22px; border-radius: 10px; font-weight: 600; text-decoration: none;
+         border: 1px solid var(--line); color: var(--text); background: var(--panel); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  .btn:hover { filter: brightness(1.1); }
+  .badges { margin-top: 20px; color: var(--muted); font-size: .9rem; }
+  .badges span { display: inline-block; margin: 4px 6px; padding: 3px 12px; border: 1px solid var(--line); border-radius: 999px; }
+  section { padding: 44px 0; border-top: 1px solid var(--line); }
+  h2 { font-size: 1.7rem; margin: 0 0 8px; letter-spacing: -.01em; }
+  h3 { margin: 0 0 6px; font-size: 1.05rem; }
+  .sub { color: var(--muted); margin: 0 0 26px; max-width: 760px; }
+  .warn { border: 1px solid var(--high); border-left-width: 5px; border-radius: 12px; padding: 18px 22px; background: var(--panel); }
+  .warn strong { color: var(--high); }
+  .warn p { margin: 6px 0; }
+  .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; }
+  .card p { margin: 0; color: var(--muted); font-size: .95rem; }
+  .card .src { margin-top: 10px; font-size: .8rem; color: var(--accent); }
+  pre { background: var(--panel-2); color: var(--code); border: 1px solid var(--line); border-radius: 12px;
+        padding: 16px 18px; overflow-x: auto; font-size: .86rem; line-height: 1.55; margin: 12px 0 0;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  pre .p { color: #35e0c2; } pre .c { color: #7f93a8; }
+  pre .crit { color: #ff6b6b; font-weight: 700; } pre .high { color: #ffa25c; font-weight: 700; }
+  pre .med { color: #f2cf4a; font-weight: 700; } pre .low { color: #7fbfff; font-weight: 700; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .9em; }
+  .example { margin-bottom: 34px; }
+  .example p { color: var(--muted); margin: 0; max-width: 760px; }
+  .tablewrap { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: .95rem; }
+  th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: .8rem; text-transform: uppercase; letter-spacing: .06em; }
+  .two { display: grid; gap: 28px; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
+  footer { border-top: 1px solid var(--line); padding: 32px 0 48px; color: var(--muted); font-size: .9rem; text-align: center; }
+  footer img { width: 44px; height: 44px; margin-bottom: 10px; }
+</style>
+</head>
+<body>
+
+<header class="wrap">
+  <img src="logo.svg" alt="OmniVision - external attack-surface scanner" width="720" height="200">
+  <p class="lead">See your network perimeter the way an attacker does. One command reports exposed services, exploited vulnerabilities, blacklist and phishing listings, and email, DNS, web and TLS weaknesses.</p>
+  <div class="cta">
+    <a class="btn primary" href="https://github.com/mbelsis/OmniVision">View on GitHub</a>
+    <a class="btn" href="#examples">See examples</a>
+    <a class="btn" href="#install">Install</a>
+  </div>
+  <div class="badges"><span>Open source, MIT</span><span>Python 3.9+</span><span>No API keys required</span><span>Passive and active modes</span></div>
+</header>
+
+<main class="wrap">
+
+<section style="border-top:0; padding-top:8px">
+  <div class="warn">
+    <p><strong>Authorized use only.</strong> Use OmniVision only against domains and IP addresses that you own, or for which you have explicit authorization from the owner to perform this kind of security testing. Scanning systems without permission may be illegal.</p>
+    <p><strong>No warranty.</strong> The tool is provided "as is", without warranties of any kind. The author accepts no responsibility or liability for how it is used or for any consequences of its use.</p>
+  </div>
+</section>
+
+<section id="checks">
+  <h2>What it checks</h2>
+  <p class="sub">Everything below works with no API keys. Findings are scored, grouped by category and turned into recommendations.</p>
+  <div class="grid">
+    <div class="card"><h3>Exposed services</h3><p>Open ports, service versions and weak TLS ciphers on every address.</p><div class="src">nmap, Shodan InternetDB</div></div>
+    <div class="card"><h3>Vulnerabilities</h3><p>CVEs per host, which are being actively exploited and which are likely to be next.</p><div class="src">CISA KEV, FIRST EPSS</div></div>
+    <div class="card"><h3>IP blacklists</h3><p>DNS blocklists, hijacked networks, botnet command servers, compromised hosts.</p><div class="src">Spamhaus DROP, Feodo Tracker, 8 DNSBLs</div></div>
+    <div class="card"><h3>Phishing and reputation</h3><p>Whether your own domain shows up in phishing feeds or domain blocklists.</p><div class="src">OpenPhish, Spamhaus DBL, SURBL, URIBL</div></div>
+    <div class="card"><h3>Email hardening</h3><p>SPF and its lookup limit, DMARC gaps, DKIM key strength, MTA-STS, TLS-RPT, STARTTLS.</p><div class="src">DNS, SMTP</div></div>
+    <div class="card"><h3>DNS hardening</h3><p>DNSSEC, CAA, nameserver diversity, open zone transfers, open recursion.</p><div class="src">DNS</div></div>
+    <div class="card"><h3>Subdomain takeover</h3><p>Discovers subdomains, then flags dangling CNAMEs and unclaimed cloud resources.</p><div class="src">Certificate logs, DNS</div></div>
+    <div class="card"><h3>Web exposure</h3><p>Exposed <code>.git</code>, <code>.env</code>, backups and credentials; cookie flags; version leaks; security headers.</p><div class="src">HTTP</div></div>
+    <div class="card"><h3>TLS</h3><p>Expiry, trust, key size, signature algorithm and deprecated protocol versions.</p><div class="src">Direct handshake</div></div>
+    <div class="card"><h3>Cloud and code</h3><p>Public storage buckets and code organizations named after your domain.</p><div class="src">AWS, Azure, GCP, GitHub</div></div>
+    <div class="card"><h3>Look-alike domains</h3><p>Recently registered typosquatting domains that imitate yours.</p><div class="src">DNS, WHOIS</div></div>
+    <div class="card"><h3>Registration, routing, breaches</h3><p>Domain expiry and transfer lock, RPKI validity of your prefixes, public data breaches.</p><div class="src">RDAP, RIPEstat, Have I Been Pwned</div></div>
+  </div>
+</section>
+
+<section id="examples">
+  <h2>Examples</h2>
+  <p class="sub">Outputs are abridged from real runs. Results depend on the target and the day.</p>
+
+  <div class="example">
+    <h3>Passive review of a domain</h3>
+    <p>Nothing intrusive is sent to the target: only DNS queries, ordinary web requests and third-party data.</p>
+<pre><span class="p">$</span> omnivision example.com --passive
+
+Risk Level: MEDIUM
+Risk Score: 65
+
+RISK BY CATEGORY
+  Cloud Storage              MEDIUM   5 findings  score 25
+  HTTP Security Headers      MEDIUM   3 findings  score 20
+  Web Security               MEDIUM   4 findings  score 15
+  DNS Hardening              LOW      1 findings  score 5
+
+<span class="med">MEDIUM</span> Severity Findings:
+  1. [HTTP Security Headers] HSTS not enabled, potential SSL/TLS downgrade risk
+  2. [Web Security] http://example.com/ does not redirect to HTTPS (status 200)
+<span class="low">LOW</span> Severity Findings:
+  1. [DNS Hardening] No CAA record for example.com; any certificate authority may issue certificates for it
+
+IP: 104.20.23.154
+  Open Ports (InternetDB): 80, 443, 2052, 2053, 8080, 8443
+  Network: 104.20.16.0/20 - AS13335 (CLOUDFLARENET) - RPKI: valid
+  DNS Blocklists: clean (8 checked)</pre>
+  </div>
+
+  <div class="example">
+    <h3>Active scan of a host with known problems</h3>
+    <p>Active mode adds the port scan, sensitive-file probing and mail and nameserver probes. The target here is a host the Nmap project provides for testing.</p>
+<pre><span class="p">$</span> omnivision scanme.nmap.org -o all --output-dir reports
+
+Risk Level: CRITICAL
+Risk Score: 110
+
+<span class="high">HIGH</span> Severity Findings:
+  1. [Vulnerabilities] 45.33.32.156 has 26 vulnerabilities with a high probability
+     of exploitation (EPSS >= 50%): CVE-2013-5704, CVE-2014-0226 and 24 more
+  2. [Vulnerabilities] Found 138 known vulnerabilities for 45.33.32.156
+<span class="med">MEDIUM</span> Severity Findings:
+  1. [Exposed Services] Critical service SSH exposed on 45.33.32.156 port 22
+<span class="low">LOW</span> Severity Findings:
+  1. [DNS Hardening] DNSSEC is not enabled for nmap.org; DNS answers can be forged</pre>
+  </div>
+
+  <div class="example">
+    <h3>A badly exposed web server</h3>
+    <p>Findings from a deliberately misconfigured test server (placeholder hostname). Exposed files are confirmed by content, not status code, so catch-all pages do not cause false alarms.</p>
+<pre><span class="crit">CRITICAL</span> Severity Findings:
+  1. [Web Security] Exposed Git repository: https://shop.example.com/.git/HEAD
+  2. [Web Security] Exposed environment file with secrets: https://shop.example.com/.env
+<span class="high">HIGH</span> Severity Findings:
+  1. [Web Security] Exposed phpinfo() output: https://shop.example.com/phpinfo.php
+  2. [SSL Certificate] Certificate uses a weak 1024-bit RSA key
+<span class="med">MEDIUM</span> Severity Findings:
+  1. [SSL Certificate] Certificate is signed with the broken SHA1 algorithm
+  2. [SSL Certificate] Server still accepts deprecated protocols: TLSv1, TLSv1.1</pre>
+  </div>
+
+  <div class="example" style="margin-bottom:0">
+    <h3>Adding the Docker scanners</h3>
+    <p>Nuclei, Nikto, OWASP ZAP and testssl run from their official images and their results join the same report.</p>
+<pre><span class="p">$</span> omnivision shop.example.com --tools nuclei,zap
+
+EXTERNAL SCANNER: NUCLEI
+Result: 3 high, 1 medium
+
+EXTERNAL SCANNER: ZAP
+Result: 2 high, 2 medium, 10 low, 1 info
+
+<span class="high">HIGH</span>   [Web Vulnerability (Nuclei)] Generic Env File Disclosure (/.env)
+<span class="high">HIGH</span>   [Web Vulnerability (OWASP ZAP)] PHP Version with Known Vulnerabilities
+<span class="med">MEDIUM</span> [Web Vulnerability (Nuclei)] Git Configuration - Detect (/.git/config)</pre>
+  </div>
+</section>
+
+<section id="install">
+  <h2>Install and run</h2>
+  <p class="sub">Requires Python 3.9 or newer. nmap and Docker are optional and unlock the port scan and the external scanners.</p>
+  <div class="two">
+    <div>
+      <h3>Install</h3>
+<pre><span class="p">$</span> git clone https://github.com/mbelsis/OmniVision.git
+<span class="p">$</span> cd OmniVision
+<span class="p">$</span> python -m venv .venv
+<span class="p">$</span> .venv/bin/pip install -e .</pre>
+    </div>
+    <div>
+      <h3>Run</h3>
+<pre><span class="p">$</span> omnivision example.com --passive   <span class="c"># nothing intrusive</span>
+<span class="p">$</span> omnivision example.com             <span class="c"># full active scan</span>
+<span class="p">$</span> omnivision 203.0.113.0/24          <span class="c"># a subnet</span>
+<span class="p">$</span> omnivision example.com -o html     <span class="c"># styled report</span></pre>
+    </div>
+  </div>
+</section>
+
+<section id="keys">
+  <h2>Optional API keys</h2>
+  <p class="sub">Set an environment variable to add a source. Without it, that source is simply skipped.</p>
+  <div class="tablewrap">
+  <table>
+    <tr><th>Variable</th><th>Adds</th></tr>
+    <tr><td><code>SHODAN_API_KEY</code></td><td>Full Shodan host data</td></tr>
+    <tr><td><code>ABUSEIPDB_API_KEY</code></td><td>Abuse confidence score per IP</td></tr>
+    <tr><td><code>OTX_API_KEY</code></td><td>AlienVault OTX threat pulses</td></tr>
+    <tr><td><code>CENSYS_API_ID</code>, <code>CENSYS_API_SECRET</code></td><td>Censys host data</td></tr>
+    <tr><td><code>VIRUSTOTAL_API_KEY</code></td><td>Vendor detections for the domain</td></tr>
+    <tr><td><code>ABUSECH_AUTH_KEY</code></td><td>URLhaus malware-hosting listings</td></tr>
+    <tr><td><code>GOOGLE_SAFE_BROWSING_KEY</code></td><td>Google Safe Browsing status</td></tr>
+  </table>
+  </div>
+</section>
+
+</main>
+
+<footer class="wrap">
+  <img src="icon.svg" alt="" width="44" height="44"><br>
+  OmniVision is open source under the <a href="https://github.com/mbelsis/OmniVision/blob/main/LICENSE">MIT License</a>,
+  provided "as is" with no warranty.<br>
+  Use it only on systems you own or are explicitly authorized to test.
+  <a href="https://github.com/mbelsis/OmniVision">Source on GitHub</a>
+</footer>
+
+</body>
+</html>

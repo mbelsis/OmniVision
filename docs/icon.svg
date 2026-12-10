@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" role="img" aria-label="OmniVision">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0b1626"/><stop offset="1" stop-color="#12263f"/></linearGradient>
+    <linearGradient id="sweep" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#35e0c2" stop-opacity="0.75"/><stop offset="1" stop-color="#35e0c2" stop-opacity="0"/></linearGradient>
+    <clipPath id="eye"><path d="M26 100 Q100 28 174 100 Q100 172 26 100 Z"/></clipPath>
+  </defs>
+  <rect width="200" height="200" rx="40" fill="url(#bg)"/>
+  <path d="M26 100 Q100 28 174 100 Q100 172 26 100 Z" fill="#0a111d" stroke="#35e0c2" stroke-width="5" stroke-linejoin="round"/>
+  <g clip-path="url(#eye)">
+    <circle cx="100" cy="100" r="33" fill="#0e2236" stroke="#35e0c2" stroke-width="3"/>
+    <circle cx="100" cy="100" r="21" fill="none" stroke="#35e0c2" stroke-opacity="0.55" stroke-width="1.5"/>
+    <circle cx="100" cy="100" r="9" fill="none" stroke="#35e0c2" stroke-opacity="0.55" stroke-width="1.5"/>
+    <path d="M100 100 L133 100 A33 33 0 0 0 121.2 74.7 Z" fill="url(#sweep)"/>
+    <path d="M100 100 L121.2 74.7" stroke="#35e0c2" stroke-width="2.5" stroke-linecap="round"/>
+    <circle cx="100" cy="100" r="3.5" fill="#35e0c2"/>
+    <circle cx="86" cy="112" r="4.5" fill="#ff5d5d"/>
+    <circle cx="86" cy="112" r="9" fill="none" stroke="#ff5d5d" stroke-opacity="0.5" stroke-width="1.5"/>
+  </g>
+</svg>
