@@ -4,7 +4,7 @@
 
 # OmniVision
 
-OmniVision is an external attack-surface scanner. Point it at a domain, an IP address or a subnet and it reports what an outsider can learn about that perimeter: exposed services, known-exploited vulnerabilities, blacklist and phishing listings, email and DNS hardening gaps, subdomain takeover risks, exposed files, weak TLS and more. Findings are scored and grouped into a report a security lead can act on.
+OmniVision is an external attack-surface scanner. Point it at a domain, an IP address or a subnet and it reports what an outsider can learn about that perimeter: exposed services, known-exploited vulnerabilities, blacklist and phishing listings, email and DNS hardening gaps, subdomain takeover risks, exposed files, weak TLS, breached staff accounts, ransomware leak-site listings and more. Findings are scored and grouped into a report a security lead can act on.
 
 > [!WARNING]
 > **Authorized use only.** Use OmniVision only against domains and IP addresses that you own, or for which you have explicit authorization from the owner to perform this kind of security testing. Active mode port-scans the target and probes its web, mail and DNS servers; scanning systems without permission may be illegal.
@@ -99,10 +99,13 @@ omnivision [options] target
 | Parameter | What it does | Why you would use it |
 | --- | --- | --- |
 | `--passive` | Turns off everything intrusive: the nmap port scan, zone-transfer and open-resolver tests, the mail-server STARTTLS probe, sensitive-file probing, deprecated-TLS probing and the Docker scanners. | Use it for a first look, for frequent monitoring, or when you must not send unusual traffic to the target. Results then rely on DNS, ordinary web requests and third-party data. |
+| `--scan-subdomains` | Also port-scans servers that only a subdomain points at (for example `vpn.example.com` on its own address). Cannot be combined with `--passive`. | By default such servers are looked up in third-party data only, because a subdomain can point at someone else's infrastructure. Turn this on when you know those hosts are yours. CDN edges and shared hosting servers are still never scanned. |
 | `--tools LIST` | Runs Docker-based scanners against a domain target. Comma-separated: `nuclei`, `nikto`, `zap`, `testssl`, or `all`. Cannot be combined with `--passive`. | They find web and TLS vulnerabilities the built-in checks do not look for. They are off by default because they are intrusive, slow and need Docker. |
 | `--tool-timeout N` | Seconds allowed for each Docker scanner. Default 900. | Raise it for large sites or for the first run, when the image download counts against this time. Lower it to cap how long a scan can take. |
 | `--skip LIST` | Leaves out the named checks. Comma-separated; the accepted names are listed below this table. | Speeds up a scan, avoids a slow or irrelevant check (typosquatting is the slowest), or narrows the report to one topic. |
 | `--days N` | How far back to look for newly registered look-alike (typosquatting) domains. Default 30. | A recently registered look-alike is a likely phishing setup. Use a larger number for a first assessment and a smaller one for regular monitoring. |
+| `--company NAME` | Company name to look for on ransomware leak sites, in addition to the domain. | Leak sites often name the company ("Example Holdings") rather than its domain. Listings that only resemble the name are reported as leads to confirm, not as proof. |
+| `--emails FILE` | Text file with email addresses, one per line (`#` starts a comment). Each address is looked up in two free breach indexes, XposedOrNot and LeakCheck. No key or account is needed. | Shows which of your own addresses appear in breaches, whether a password was exposed, and whether one was captured by password-stealing malware. The first 25 addresses are checked, one per second, because the free services limit lookups to about 25 an hour. |
 | `--max-hosts N` | Maximum number of addresses scanned for a subnet, or for a domain that resolves to many addresses. Default 256. | Protects against accidentally scanning a huge range. If the limit is hit, the report says only the first N hosts were scanned. |
 | `--parallel N`, `-p N` | Concurrency factor from 1 to 5. Default 1, which scans five addresses at a time; each step adds five more. | Higher values finish subnets faster but send more traffic at once and are more likely to hit rate limits on the free data sources. |
 | `--nmap-timeout N` | Seconds to wait for the nmap scan of each address. Default 300. | Hosts behind firewalls can make nmap very slow. Raise it to avoid cut-off scans; lower it to keep subnet scans moving. |
@@ -129,6 +132,10 @@ omnivision [options] target
 | `--censys-token TOKEN` | Censys personal access token (starts with `censys_`). Environment variable: `CENSYS_API_TOKEN`. | A second, independent view of open ports, plus the software behind each port and flags such as login pages, databases and remote access. |
 | `--virustotal-key KEY` | VirusTotal API key. Environment variable: `VIRUSTOTAL_API_KEY`. | Shows whether security vendors flag your domain as malicious. |
 | `--abusech-key KEY` | abuse.ch Auth-Key. Environment variable: `ABUSECH_AUTH_KEY`. | Checks URLhaus and ThreatFox for malware hosted on, or controlled from, your domain and each of its addresses. |
+| `--hibp-key KEY` | Have I Been Pwned API key. Environment variable: `HIBP_API_KEY`. | Adds the number of your email addresses found in breaches and the accounts found in infostealer logs. Works only for domains you have verified in your Have I Been Pwned dashboard. |
+| `--ransomware-live-key KEY` | ransomware.live API key. Environment variable: `RANSOMWARE_LIVE_API_KEY`. | Optional. The leak-site check works without it; the key adds details for a listing: how much data the group claims, the ransom, and how many staff and customer passwords were captured by malware. |
+| `--leakcheck-key KEY` | LeakCheck API key. Environment variable: `LEAKCHECK_API_KEY`. | Counts the accounts at your domain found in leaked data and in infostealer logs. Needs a paid LeakCheck plan that includes API access and domain search. Passwords are never stored or shown. |
+| `--xposedornot-key KEY` | XposedOrNot API key. Environment variable: `XPOSEDORNOT_API_KEY`. | Free domain-wide search: how many addresses at your domain appear in breaches, per breach. The key only works for a domain you have verified with XposedOrNot. |
 | `--safebrowsing-key KEY` | Google Safe Browsing API key. Environment variable: `GOOGLE_SAFE_BROWSING_KEY`. | Shows whether browsers warn visitors away from your site. |
 
 **Other**
@@ -138,7 +145,7 @@ omnivision [options] target
 | `--version` | Prints the installed version and exits. | Useful when reporting a problem. |
 | `-h`, `--help` | Prints the built-in summary of all options and exits. | A quick reminder without opening this page. |
 
-Names accepted by `--skip`: `dns_security`, `email_security`, `dns_hardening`, `http_headers`, `web_security`, `certificate_logs`, `subdomains`, `cloud_exposure`, `reputation`, `domain_blacklists`, `registration`, `breaches`, `otx`, `typosquatting`, `ssl_cert`, `internetdb`, `blacklists`, `routing`, `nmap`.
+Names accepted by `--skip`: `dns_security`, `email_security`, `dns_hardening`, `http_headers`, `web_security`, `certificate_logs`, `subdomains`, `cloud_exposure`, `reputation`, `domain_blacklists`, `registration`, `breaches`, `leaked_credentials`, `exposed_accounts`, `email_exposure`, `leak_sites`, `otx`, `typosquatting`, `ssl_cert`, `internetdb`, `blacklists`, `routing`, `nmap`.
 
 Every key can be given in a `.env` file, as an environment variable, as a flag, or through `--prompt-api-keys`; see [Optional API keys](#optional-api-keys). Prefer the file or the prompt: a key typed as a flag is saved in your shell history. All keys are optional; a source without a key is simply skipped.
 
@@ -318,7 +325,41 @@ MEDIUM Severity Findings:
 
 The first run of each scanner downloads its Docker image, and Nuclei also downloads its templates; see [External tools and prerequisites](#external-tools-and-prerequisites).
 
-### 5. More command lines
+### 5. Breached accounts and dark web exposure
+
+```console
+$ omnivision example.com --passive --company "Example Ltd" --emails staff.txt
+```
+
+`--company` adds the company name to the search of ransomware leak sites, and `--emails` checks a list of your own addresses (one per line) against two free breach indexes. Neither needs an API key.
+
+```text
+RANSOMWARE LEAK SITES (RANSOMWARE.LIVE)
+--------------------------------------------------
+Searched for: "example.com", "Example Ltd"
+Listings for this domain: 1
+  2026-10-06 - example.com - group incransom - US
+    https://www.ransomware.live/id/ZXhhbXBsZS5jb21AaW5jcmFuc29t
+
+EMAIL ADDRESS EXPOSURE (XPOSEDORNOT, LEAKCHECK)
+--------------------------------------------------
+Addresses checked: 3 of 3; found in breaches: 1
+  ann@example.com: 4 breaches (Adobe, Canva, LinkedIn, Dropbox) [password exposed]
+  bob@example.com: 0 breaches
+  cy@example.com: 0 breaches
+Breach data from XposedOrNot (xposedornot.com) and LeakCheck (leakcheck.io)
+
+CRITICAL Severity Findings:
+  1. [Dark Web Exposure] example.com was listed as a victim on the leak site of the incransom ransomware group on 2026-10-06. Stolen data may have been published
+MEDIUM Severity Findings:
+  1. [Data Breaches] 1 of 3 email addresses checked appear in breaches, 1 with a leaked password. Change those passwords wherever they were reused and turn on multi-factor authentication
+```
+
+For a view of the whole domain, not only the addresses you list, add one of the domain-search keys. `XPOSEDORNOT_API_KEY` is free; `HIBP_API_KEY` and `LEAKCHECK_API_KEY` are paid. See [Optional API keys](#optional-api-keys). When several of these sources report exposed accounts, the report combines them into one finding with a count per source, so the same exposure is scored once.
+
+The leak-site check reads the public ransomware.live index. OmniVision never connects to Tor or to a hidden service.
+
+### 6. More command lines
 
 ```bash
 # A subnet, port scan only on the first 32 hosts, faster
@@ -357,11 +398,12 @@ omnivision example.com --passive --no-progress || echo "scan failed"
 | Look-alike domains | Recently registered typosquatting domains | DNS, WHOIS |
 | Registration | Expiry date, registrar, transfer lock | RDAP |
 | Routing | Origin network and RPKI validity of each prefix | Team Cymru, RIPEstat |
-| Breaches | Public data breaches recorded for the domain | Have I Been Pwned |
+| Breaches | Public data breaches recorded for the domain. With `--emails`: which of your listed addresses appear in breaches, with exposed passwords and infostealer logs flagged (no key needed). With a domain-search key (XposedOrNot, free; Have I Been Pwned or LeakCheck, paid): how many addresses at your domain appear in third-party breaches | Have I Been Pwned, XposedOrNot, LeakCheck |
+| Dark web exposure | Whether a ransomware group has listed your domain or company name on its leak site inside the Tor network | ransomware.live |
 
 How addresses are handled:
 
-- **Hosts behind subdomains.** Subdomains often point at servers the main domain does not (an old site, a staging server, a VPN gateway). Each such address is looked up in the third-party sources and listed in the report with its host names. It is never port-scanned automatically, because it may be shared or third-party hosting; run OmniVision against that host name to scan it.
+- **Hosts behind subdomains.** Subdomains often point at servers the main domain does not (an old site, a staging server, a VPN gateway). Each such address is looked up in the third-party sources and listed in the report with its host names. It is not port-scanned by default, because it may be shared or third-party hosting. Add `--scan-subdomains` when you know those hosts are yours; CDN edges and shared hosting servers are still left alone.
 - **CDN edges are not port-scanned.** When an address belongs to a CDN such as Cloudflare, a port scan would describe the CDN, not your server, so it is skipped.
 - **Shared hosting is reported but not scored.** If an address is a hosting provider's shared server, its open ports and vulnerabilities are shown as information only: they belong to the provider's platform, not to you.
 
@@ -415,6 +457,10 @@ The file holds secrets. Do not commit or share it; `.gitignore` already excludes
 | `CENSYS_API_TOKEN` | `--censys-token` | Censys view of each address: open ports, the software behind them, and flags such as login pages, exposed databases and remote access. Create a personal access token in the Censys Platform; the older API ID and secret stopped working when Censys retired that API on 30 September 2026. Lookups are sent one at a time, as Censys requires |
 | `VIRUSTOTAL_API_KEY` | `--virustotal-key` | Which security vendors flag the domain as malicious or suspicious. Uses one lookup per scan |
 | `ABUSECH_AUTH_KEY` | `--abusech-key` | abuse.ch URLhaus (malware hosted on your domain or addresses) and ThreatFox (your domain or addresses recorded as botnet command servers or other malware infrastructure) |
+| `HIBP_API_KEY` | `--hibp-key` | Have I Been Pwned domain search: how many email addresses at your domain appear in breaches (counted per breach, addresses are not listed) and which accounts appear in infostealer logs. You must first add and verify the domain at haveibeenpwned.com/DomainSearch; infostealer logs need a Pro subscription. Without a key the tool still lists breaches of the domain itself |
+| `RANSOMWARE_LIVE_API_KEY` | `--ransomware-live-key` | Extra detail for ransomware leak-site listings (data claimed, ransom, passwords captured by malware, from Hudson Rock). The key is free at ransomware.live/my. The check itself needs no key, and falls back to the public index when the keyed service does not answer |
+| `LEAKCHECK_API_KEY` | `--leakcheck-key` | LeakCheck domain search: how many accounts at your domain appear in leaked data, how many with a password, from which breaches, and which were captured by password-stealing malware. Requires a paid plan with API access (the service answers "Active plan required" otherwise). The tool keeps counts and account names only; leaked passwords are discarded when the response is read |
+| `XPOSEDORNOT_API_KEY` | `--xposedornot-key` | XposedOrNot domain search, free: the number of addresses at your domain found in breaches, counted per breach (addresses are not listed). To get the key, verify the domain at xposedornot.com/domain (DNS record or HTML file) and copy the key from the dashboard link they email you. A free alternative to the Have I Been Pwned and LeakCheck domain searches |
 | `GOOGLE_SAFE_BROWSING_KEY` | `--safebrowsing-key` | Whether Google Safe Browsing flags the domain or any discovered subdomain, which makes browsers show a warning page. Only site-level listings are found: a listing for one specific page inside a site is not |
 
 ## External tools and prerequisites
@@ -458,6 +504,12 @@ Things to know:
 ## Reports
 
 Each report has a risk level and score, a per-category breakdown, findings by severity, per-IP details, one section per check, and recommendations. Severity levels are CRITICAL, HIGH, MEDIUM, LOW and INFO. Scoring weights live in `omnivision/config.py`.
+
+The score is the sum of the weights of all scored findings, and the level follows from it (above 100 CRITICAL, above 70 HIGH, above 40 MEDIUM, above 10 LOW). Three rules keep a long list of small findings from overstating the result:
+
+- **The level is held to one step above the worst finding.** A target whose worst finding is MEDIUM is rated HIGH at most, whatever the score.
+- **Exposed accounts are counted once.** Have I Been Pwned, LeakCheck, XposedOrNot and the `--emails` list describe the same exposure, so when more than one reports it they become a single finding with a count per source.
+- **Repeated alerts are not counted twice.** When a Docker scanner such as ZAP reports something the built-in checks already found (a missing HSTS, `X-Content-Type-Options`, `X-Frame-Options` or Content-Security-Policy header), the alert stays in the report marked `[already reported above, not scored]`.
 
 ## Development
 

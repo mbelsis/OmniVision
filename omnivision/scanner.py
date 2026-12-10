@@ -19,6 +19,9 @@ from .http import make_session
 from .intel.asn import NetworkInfo, routing_findings
 from .intel.blocklists import IpFeeds, check_domain_dnsbl, check_ip_blacklists
 from .intel.hibp import check_breaches
+from .intel.leak_sites import check_leak_sites
+from .intel.leakcheck import leakcheck_lookup
+from .intel.xposedornot import check_email_exposure, xposedornot_domain
 from .intel.internetdb import internetdb_findings, internetdb_lookup
 from .intel.rdap import check_domain_registration
 from .intel.reputation import check_domain_reputation, check_ip_abusech, check_safebrowsing_hosts
@@ -30,7 +33,8 @@ from .checks.http_headers import check_http_headers
 from .checks.nmap import WEAK_CIPHER_GRADES, run_nmap
 from .checks.tls import check_ssl_cert, evaluate_tls
 from .config import CRITICAL_SERVICES, Settings
-from .findings import calculate_risk_score, make_finding, risk_level, summarize_categories
+from .findings import (calculate_risk_score, make_finding, overall_risk_level, summarize_categories,
+                       unscore_duplicate_tool_findings)
 from .intel.abuseipdb import abuseipdb_lookup
 from .intel.censys import censys_lookup
 from .intel.otx import otx_lookup
@@ -169,7 +173,8 @@ def typosquatting_findings(section: Dict) -> List[Dict]:
 DOMAIN_SECTIONS = (
     "dns_security", "email_security", "dns_hardening", "http_headers", "web_security",
     "certificate_logs", "subdomains", "cloud_exposure", "reputation", "domain_blacklists",
-    "registration", "breaches", "otx",
+    "registration", "breaches", "leaked_credentials", "exposed_accounts", "email_exposure",
+    "leak_sites", "otx",
 )
 
 
@@ -222,13 +227,78 @@ def compile_findings(results: Dict, now: Optional[datetime] = None) -> List[Dict
     findings.extend(results.get("routing", {}).get("findings") or [])
 
     if results.get("target_type") == "domain":
+        domain_findings: List[Dict] = []
         for section in DOMAIN_SECTIONS:
-            findings.extend(results.get(section, {}).get("findings") or [])
+            domain_findings.extend(results.get(section, {}).get("findings") or [])
+        findings.extend(merge_account_findings(results, domain_findings))
         findings.extend(evaluate_tls(results.get("ssl_cert", {"error": "not checked"}), now))
         findings.extend(typosquatting_findings(results.get("typosquatting", {})))
         for tool_result in (results.get("external_tools") or {}).values():
             findings.extend(tool_result.get("findings") or [])
-    return findings
+    return unscore_duplicate_tool_findings(findings)
+
+
+def _account_sources(results: Dict) -> List[Dict]:
+    """What each breach source says about the organization's accounts, in one common shape."""
+    sources = []
+    hibp = results.get("breaches") or {}
+    if "exposed_accounts" in hibp:
+        sources.append({"name": "Have I Been Pwned", "exposed": hibp.get("exposed_accounts") or 0,
+                        "stolen": len(hibp.get("stealer_log_accounts") or []), "unit": "addresses"})
+    leakcheck = results.get("leaked_credentials") or {}
+    if "accounts" in leakcheck:
+        with_password = leakcheck.get("accounts_with_password") or 0
+        sources.append({"name": "LeakCheck", "exposed": leakcheck.get("accounts") or 0,
+                        "stolen": len(leakcheck.get("stealer_log_accounts") or []), "unit": "accounts",
+                        "extra": f", {with_password} with a password" if with_password else ""})
+    xposed = results.get("exposed_accounts") or {}
+    if "exposed_accounts" in xposed:
+        sources.append({"name": "XposedOrNot", "exposed": xposed.get("exposed_accounts") or 0,
+                        "stolen": 0, "unit": "addresses"})
+    listed = results.get("email_exposure") or {}
+    if "addresses" in listed:
+        checked = [a for a in listed["addresses"] if a.get("checked")]
+        sources.append({"name": "your address list", "exposed": listed.get("exposed") or 0,
+                        "stolen": sum(1 for a in checked if a.get("stealer_logs")),
+                        "unit": f"of {len(checked)} addresses"})
+    return sources
+
+
+ACCOUNT_KEYS = ("breaches.exposed_accounts", "breaches.stealer_logs")
+
+
+def merge_account_findings(results: Dict, findings: List[Dict]) -> List[Dict]:
+    """Report exposed accounts once, however many breach sources found them.
+
+    Have I Been Pwned, LeakCheck, XposedOrNot and the address list all
+    describe the same exposure. When more than one reports it, their findings
+    are replaced by a single one that gives each source's count.
+    """
+    sources = _account_sources(results)
+    merged: List[Dict] = []
+    done = set()
+    for finding in findings:
+        key = finding.get("risk_key")
+        if key not in ACCOUNT_KEYS or sum(1 for f in findings if f.get("risk_key") == key) < 2:
+            merged.append(finding)
+            continue
+        if key in done:
+            continue
+        done.add(key)
+        if key == "breaches.exposed_accounts":
+            parts = "; ".join(f"{s['name']}: {s['exposed']} {s['unit']}{s.get('extra', '')}"
+                              for s in sources if s["exposed"])
+            merged.append(make_finding(
+                "MEDIUM", "Data Breaches",
+                f"Email accounts of the organization appear in third-party breaches ({parts}). "
+                f"Their passwords may be known to attackers", key))
+        else:
+            parts = "; ".join(f"{s['name']}: {s['stolen']}" for s in sources if s["stolen"])
+            merged.append(make_finding(
+                "HIGH", "Data Breaches",
+                f"Accounts of the organization appear in infostealer logs ({parts}): malware on a device "
+                f"captured their passwords. Reset them and check those devices", key))
+    return merged
 
 
 async def _guarded(name: str, awaitable: Awaitable[Dict], progress: Optional[ProgressTracker]) -> Dict:
@@ -283,7 +353,9 @@ class ScanContext:
 
 CDN_EDGE_NOTE = "Port scan skipped: this address is a CDN edge, so a scan would describe the CDN, not your server"
 SUBDOMAIN_HOST_NOTE = ("Not port-scanned: found through a subdomain and may be shared or third-party "
-                       "hosting. Run omnivision against the host name to scan it")
+                       "hosting. Use --scan-subdomains to port-scan such hosts")
+SHARED_HOST_NOTE = ("Not port-scanned: this is a shared hosting server that belongs to the provider "
+                    "and serves other customers")
 
 
 def subdomain_hosts(section: Dict, known_ips: Sequence[str], limit: int) -> Dict[str, List[str]]:
@@ -322,7 +394,7 @@ def outside_cdn_finding(ip_results: Dict[str, Dict]) -> Optional[Dict]:
 
 
 async def _scan_ip(context: ScanContext, ip: str, semaphore: asyncio.Semaphore,
-                   port_scan: bool = True) -> Dict:
+                   port_scan: bool = True, from_subdomain: bool = False) -> Dict:
     session, settings = context.session, context.settings
     retry = {
         "timeout": settings.request_timeout,
@@ -356,6 +428,8 @@ async def _scan_ip(context: ScanContext, ip: str, semaphore: asyncio.Semaphore,
             result["nmap"] = {"error": "Port scan skipped", "skipped": True, "services": []}
         elif "cdn" in (result.get("internetdb", {}).get("tags") or []):
             result["nmap"] = {"error": CDN_EDGE_NOTE, "skipped": True, "services": []}
+        elif from_subdomain and shared_hosting_provider(result):
+            result["nmap"] = {"error": SHARED_HOST_NOTE, "skipped": True, "services": []}
         else:
             result["nmap"] = await run_nmap(ip, settings.nmap_args, settings.nmap_timeout)
         return result
@@ -459,13 +533,20 @@ async def analyze_target(
                     timeout=timeout),
                 "domain_blacklists": lambda: check_domain_dnsbl(domain),
                 "registration": lambda: check_domain_registration(session, domain, timeout),
-                "breaches": lambda: check_breaches(session, domain, timeout),
+                "breaches": lambda: check_breaches(session, domain, timeout, api_key=settings.hibp_api_key),
+                "leaked_credentials": lambda: leakcheck_lookup(session, domain, settings.leakcheck_api_key, timeout),
+                "exposed_accounts": lambda: xposedornot_domain(
+                    session, domain, settings.xposedornot_api_key, timeout),
+                "leak_sites": lambda: check_leak_sites(
+                    session, domain, settings.company, timeout, api_key=settings.ransomware_live_api_key),
                 "otx": lambda: otx_lookup(
                     session, domain, settings.otx_api_key, timeout=timeout,
                     attempts=settings.retry_attempts, delay=settings.retry_delay),
                 "typosquatting": lambda: _scan_typosquatting(domain, settings.typosquat_days),
                 "ssl_cert": lambda: check_ssl_cert(domain, timeout=timeout, probe_protocols=active),
             }
+            if settings.emails:
+                available["email_exposure"] = lambda: check_email_exposure(session, settings.emails, timeout)
             domain_checks = {name: build() for name, build in available.items() if context.enabled(name)}
 
         ips = results["ips"]
@@ -499,7 +580,9 @@ async def analyze_target(
                 # Subdomains often point at servers the main domain does not: look those up too.
                 extra = subdomain_hosts(results["subdomains"], ips, settings.max_hosts)
                 scans = await asyncio.gather(*(
-                    _guarded(f"IP scan {ip}", _scan_ip(context, ip, semaphore, port_scan=False), None)
+                    _guarded(f"IP scan {ip}", _scan_ip(
+                        context, ip, semaphore, port_scan=settings.scan_subdomain_hosts,
+                        from_subdomain=True), None)
                     for ip in extra))
                 for (ip, names), outcome in zip(extra.items(), scans):
                     if "error" in outcome and "nmap" not in outcome:
@@ -546,7 +629,7 @@ async def analyze_target(
 
         results["findings"] = compile_findings(results, datetime.now(timezone.utc))
         results["risk_score"] = calculate_risk_score(results["findings"])
-        results["risk_level"] = risk_level(results["risk_score"])
+        results["risk_level"] = overall_risk_level(results["risk_score"], results["findings"])
         results["category_summary"] = summarize_categories(results["findings"])
         progress.update(message="Analysis complete")
     finally:

@@ -90,6 +90,12 @@ async def run_nmap(
         logger.warning("Nmap script engine failed for %s; retrying without scripts", ip)
         result = await _execute(executable, plain, ip, timeout)
         result["note"] = "Nmap scripts failed; TLS cipher grading was skipped"
+    # Some gateways break nmap's service probes too; a plain scan still shows which ports are open.
+    basic = [arg for arg in plain if arg != "-sV"]
+    if "NSE" in result.get("error", "") and len(basic) != len(plain):
+        logger.warning("Nmap service detection failed for %s; retrying with a plain port scan", ip)
+        result = await _execute(executable, basic, ip, timeout)
+        result["note"] = "Nmap service detection failed; only open ports are listed, without versions"
     return result
 
 

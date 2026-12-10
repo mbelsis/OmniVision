@@ -102,3 +102,44 @@ def test_group_by_severity_handles_unknown_and_critical():
     assert len(groups["CRITICAL"]) == 1
     assert len(groups["LOW"]) == 1
     assert len(groups["INFO"]) == 2
+
+
+# --- overall level and duplicate scanner alerts -------------------------------
+
+def test_level_is_held_to_one_step_above_the_worst_scored_finding():
+    from omnivision.findings import overall_risk_level
+
+    def findings(*severities):
+        return [make_finding(sev, "X", "f", "dns_security.no_spf") for sev in severities]
+
+    assert overall_risk_level(127, findings("MEDIUM", "LOW")) == "HIGH"       # was CRITICAL
+    assert overall_risk_level(127, findings("LOW", "LOW")) == "MEDIUM"
+    assert overall_risk_level(127, findings("HIGH")) == "CRITICAL"
+    assert overall_risk_level(127, findings("CRITICAL")) == "CRITICAL"
+    assert overall_risk_level(50, findings("CRITICAL")) == "MEDIUM"           # a cap, never a boost
+    assert overall_risk_level(5, findings("MEDIUM")) == "INFO"
+    # Unscored findings do not raise the ceiling.
+    assert overall_risk_level(127, findings("LOW") + [make_finding("CRITICAL", "X", "note")]) == "MEDIUM"
+    assert overall_risk_level(127, []) == "CRITICAL" and overall_risk_level(0, []) == "INFO"
+
+
+def test_scanner_alerts_that_repeat_a_builtin_finding_are_not_scored():
+    from omnivision.findings import DUPLICATE_NOTE, unscore_duplicate_tool_findings
+
+    zap = "Web Vulnerability (OWASP ZAP)"
+    findings = [
+        make_finding("MEDIUM", "HTTP Security Headers", "HSTS not enabled", "http_headers.no_hsts"),
+        make_finding("LOW", "Web Security", "No Content-Security-Policy header", "web_security.no_csp"),
+        make_finding("LOW", zap, "Strict-Transport-Security Header Not Set (4 instances)", "external_tools.low"),
+        make_finding("MEDIUM", zap, "Content Security Policy (CSP) Header Not Set", "external_tools.medium"),
+        make_finding("MEDIUM", zap, "CSP: script-src unsafe-eval (4 instances)", "external_tools.medium"),
+        make_finding("LOW", zap, "X-Content-Type-Options Header Missing", "external_tools.low"),
+        make_finding("INFO", zap, "Modern Web Application"),
+    ]
+    result = unscore_duplicate_tool_findings(findings)
+    scored = [f["finding"] for f in result if "risk_key" in f]
+    assert scored == ["HSTS not enabled", "No Content-Security-Policy header",
+                      "CSP: script-src unsafe-eval (4 instances)",       # a different problem: still counted
+                      "X-Content-Type-Options Header Missing"]           # no built-in finding for it here
+    assert result[2]["finding"].endswith(DUPLICATE_NOTE) and result[3]["finding"].endswith(DUPLICATE_NOTE)
+    assert len(result) == len(findings) and "risk_key" in findings[2]      # input is not modified

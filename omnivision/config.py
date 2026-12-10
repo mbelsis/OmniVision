@@ -101,6 +101,13 @@ RISK_WEIGHTS: Dict[str, object] = {
     "breaches": {
         "recent_breach": 20,
         "past_breach": 10,
+        "exposed_accounts": 10,
+        "stealer_logs": 25,
+    },
+    "dark_web": {
+        "ransomware_victim": 60,
+        "past_ransomware_victim": 30,
+        "possible_mention": 5,
     },
     "external_tools": {
         "critical": 30,
@@ -153,9 +160,19 @@ class Settings:
     virustotal_api_key: str = ""
     abusech_auth_key: str = ""
     safebrowsing_api_key: str = ""
+    hibp_api_key: str = ""
+    ransomware_live_api_key: str = ""
+    leakcheck_api_key: str = ""
+    xposedornot_api_key: str = ""
+    # Email addresses to look up in the free breach indexes.
+    emails: List[str] = field(default_factory=list)
+    # Company name to look for on ransomware leak sites, alongside the domain.
+    company: str = ""
 
     # Passive mode sends nothing to the target beyond ordinary DNS and web requests.
     passive: bool = False
+    # Also port-scan servers that only subdomains point at (never CDN edges or shared hosting).
+    scan_subdomain_hosts: bool = False
     # Docker-based scanners to run: any of "nuclei", "nikto", "zap", "testssl".
     tools: List[str] = field(default_factory=list)
     tool_timeout: float = 900.0
@@ -196,6 +213,10 @@ class Settings:
             "virustotal_api_key": env.get("VIRUSTOTAL_API_KEY", ""),
             "abusech_auth_key": env.get("ABUSECH_AUTH_KEY", ""),
             "safebrowsing_api_key": env.get("GOOGLE_SAFE_BROWSING_KEY", ""),
+            "hibp_api_key": env.get("HIBP_API_KEY", ""),
+            "ransomware_live_api_key": env.get("RANSOMWARE_LIVE_API_KEY", ""),
+            "leakcheck_api_key": env.get("LEAKCHECK_API_KEY", ""),
+            "xposedornot_api_key": env.get("XPOSEDORNOT_API_KEY", ""),
         }
         for name, value in overrides.items():
             if value is None or value == "":
@@ -208,7 +229,8 @@ class Settings:
 
 ENV_KEYS = (
     "SHODAN_API_KEY", "ABUSEIPDB_API_KEY", "OTX_API_KEY", "CENSYS_API_TOKEN",
-    "VIRUSTOTAL_API_KEY", "ABUSECH_AUTH_KEY", "GOOGLE_SAFE_BROWSING_KEY",
+    "VIRUSTOTAL_API_KEY", "ABUSECH_AUTH_KEY", "GOOGLE_SAFE_BROWSING_KEY", "HIBP_API_KEY",
+    "RANSOMWARE_LIVE_API_KEY", "LEAKCHECK_API_KEY", "XPOSEDORNOT_API_KEY",
 )
 
 

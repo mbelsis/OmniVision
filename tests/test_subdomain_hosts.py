@@ -68,7 +68,8 @@ def stub(monkeypatch):
             "check_http_headers": {"cdn": "Cloudflare", "findings": []}, "check_web_security": quiet,
             "check_certificate_logs": {"certificates": [], "findings": []},
             "check_cloud_exposure": quiet, "check_domain_reputation": quiet, "check_domain_dnsbl": quiet,
-            "check_domain_registration": quiet, "check_breaches": quiet, "otx_lookup": {"skipped": True},
+            "check_domain_registration": quiet, "check_breaches": quiet, "check_leak_sites": quiet, "leakcheck_lookup": {"skipped": True, "error": "no key"},
+            "xposedornot_domain": {"skipped": True, "error": "no key"}, "otx_lookup": {"skipped": True},
             "check_ssl_cert": {"error": "skipped"},
             "check_subdomains": {"subdomains": list(SUBDOMAINS["subdomains"]), "findings": []},
         }
@@ -314,3 +315,23 @@ def test_subdomains_are_checked_with_safe_browsing_when_a_key_is_set(stub):
     assert results["reputation"]["report"]["lines"][-1] == \
         "Google Safe Browsing (subdomains): 1 of 5 flagged - old.example.com"
     assert "threat_intel.phishing_listed" in [f.get("risk_key") for f in results["findings"]]
+
+
+def test_scan_subdomains_option_port_scans_own_hosts_but_not_cdn_or_shared_hosting(stub, monkeypatch):
+    calls = stub(tags_by_ip={APEX: ["cdn"]})
+
+    async def network(self, ip):
+        return {"reverse_dns": "box5281.bluehost.com"} if ip == ORIGIN else {"error": "none"}
+
+    monkeypatch.setattr(scanner.NetworkInfo, "for_ip", network)
+    results = scan(scan_subdomain_hosts=True)
+    assert [args[0] for name, args in calls if name == "run_nmap"] == [VPN]
+    assert results["ip_results"][VPN]["nmap"]["services"][0]["port"] == 443
+    assert results["ip_results"][ORIGIN]["nmap"]["error"] == scanner.SHARED_HOST_NOTE
+    assert results["ip_results"][APEX]["nmap"]["error"] == scanner.CDN_EDGE_NOTE
+
+
+def test_scan_subdomains_option_respects_passive_mode(stub):
+    calls = stub()
+    scan(scan_subdomain_hosts=True, passive=True)
+    assert [name for name, _ in calls if name == "run_nmap"] == []

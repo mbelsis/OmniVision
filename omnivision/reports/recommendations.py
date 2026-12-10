@@ -117,6 +117,9 @@ def build_recommendations(findings: Iterable[Dict]) -> List[str]:
                 recommendations.add("Enable the registrar transfer lock on the domain")
         elif category == "Routing Security":
             recommendations.add("Ask your network provider to publish correct RPKI ROAs for your prefixes")
+        elif category == "Dark Web Exposure":
+            recommendations.add("Treat a leak-site listing as an incident: confirm it, find out what was taken, "
+                                "and involve your incident response and legal contacts")
         elif category == "Data Breaches":
             recommendations.add("Force password resets for accounts in past breaches and enforce multi-factor authentication")
         elif category.startswith("Web Vulnerability"):

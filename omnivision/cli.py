@@ -14,6 +14,7 @@ from .checks.external_tools import AVAILABLE_TOOLS
 from .config import Settings, default_env_files, env_file_is_exposed, read_env_file
 from .reports import OUTPUT_FORMATS, format_report_text, save_report
 from .scanner import analyze_target
+from .intel.xposedornot import clean_emails
 from .targets import InvalidTarget
 
 logger = logging.getLogger("omnivision")
@@ -53,6 +54,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--passive", action="store_true",
                         help="Passive mode: no port scan, zone transfer attempt, SMTP probe, "
                         "sensitive-file probing or external scanners")
+    parser.add_argument("--scan-subdomains", action="store_true",
+                        help="Also port-scan servers that only subdomains point at "
+                             "(CDN edges and shared hosting servers are never scanned)")
     parser.add_argument("--tools", default="",
                         help="Comma-separated Docker scanners to run against a domain: "
                         f"{', '.join(AVAILABLE_TOOLS)} (or 'all'). These are intrusive")
@@ -60,6 +64,11 @@ def build_parser() -> argparse.ArgumentParser:
                         help="Seconds to allow each external scanner (default: 900)")
     parser.add_argument("--skip", default="",
                         help="Comma-separated checks to skip, e.g. typosquatting,subdomains,nmap")
+    parser.add_argument("--company", default="", metavar="NAME",
+                        help="Company name to look for on ransomware leak sites, as well as the domain")
+    parser.add_argument("--emails", default="", metavar="FILE",
+                        help="File with email addresses, one per line, to look up in free breach "
+                             "indexes (first 25 are checked)")
     parser.add_argument("--no-cache", action="store_true",
                         help="Do not cache downloaded threat feeds on disk")
     parser.add_argument("--env-file", default="", metavar="PATH",
@@ -76,7 +85,25 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--abusech-key", default="", help="abuse.ch Auth-Key for URLhaus (or ABUSECH_AUTH_KEY)")
     parser.add_argument("--safebrowsing-key", default="",
                         help="Google Safe Browsing API key (or GOOGLE_SAFE_BROWSING_KEY)")
+    parser.add_argument("--hibp-key", default="", help="Have I Been Pwned API key (or HIBP_API_KEY)")
+    parser.add_argument("--ransomware-live-key", default="",
+                        help="ransomware.live API key (or RANSOMWARE_LIVE_API_KEY)")
+    parser.add_argument("--leakcheck-key", default="", help="LeakCheck API key (or LEAKCHECK_API_KEY)")
+    parser.add_argument("--xposedornot-key", default="",
+                        help="XposedOrNot API key for a verified domain (or XPOSEDORNOT_API_KEY)")
     return parser
+
+
+def read_email_file(path: str) -> List[str]:
+    """Read email addresses, one per line. Raises ValueError when the file is unusable."""
+    try:
+        with open(os.path.expanduser(path), encoding="utf-8") as handle:
+            emails = clean_emails(handle.read().splitlines())
+    except OSError as exc:
+        raise ValueError(f"cannot read --emails file: {exc}") from exc
+    if not emails:
+        raise ValueError(f"{path} contains no valid email addresses")
+    return emails
 
 
 def parse_tools(value: str) -> List[str]:
@@ -100,6 +127,10 @@ def prompt_for_api_keys(settings: Settings, ask=getpass.getpass) -> None:
         ("virustotal_api_key", "VirusTotal API key"),
         ("abusech_auth_key", "abuse.ch Auth-Key"),
         ("safebrowsing_api_key", "Google Safe Browsing API key"),
+        ("hibp_api_key", "Have I Been Pwned API key"),
+        ("ransomware_live_api_key", "ransomware.live API key"),
+        ("leakcheck_api_key", "LeakCheck API key"),
+        ("xposedornot_api_key", "XposedOrNot API key"),
     )
     for attribute, label in prompts:
         if not getattr(settings, attribute):
@@ -151,8 +182,16 @@ def build_settings(args: argparse.Namespace, env: Optional[Dict[str, str]] = Non
         virustotal_api_key=args.virustotal_key,
         abusech_auth_key=args.abusech_key,
         safebrowsing_api_key=args.safebrowsing_key,
+        hibp_api_key=args.hibp_key,
+        ransomware_live_api_key=args.ransomware_live_key,
+        leakcheck_api_key=args.leakcheck_key,
+        xposedornot_api_key=args.xposedornot_key,
     )
+    settings.company = args.company.strip()
+    if args.emails:
+        settings.emails = read_email_file(args.emails)
     settings.passive = args.passive
+    settings.scan_subdomain_hosts = args.scan_subdomains
     settings.tools = parse_tools(args.tools)
     settings.tool_timeout = args.tool_timeout
     settings.skip = [name.strip() for name in args.skip.split(",") if name.strip()]
@@ -192,6 +231,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         parse_tools(args.tools)
     except ValueError as exc:
         parser.error(str(exc))
+    if args.passive and args.scan_subdomains:
+        parser.error("--scan-subdomains cannot be combined with --passive")
     if args.passive and args.tools:
         parser.error("--tools cannot be combined with --passive")
 
@@ -200,6 +241,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         settings = build_settings(args)
     except OSError as exc:
         parser.error(f"cannot read --env-file: {exc}")
+    except ValueError as exc:
+        parser.error(str(exc))
     if settings.parallel_factor != args.parallel:
         logger.warning("Parallel factor adjusted to %s (valid range: 1-5)", settings.parallel_factor)
     if args.prompt_api_keys:

@@ -185,7 +185,8 @@ def stubs(monkeypatch):
     defaults.update({
         "check_email_security": quiet, "check_dns_hardening": quiet, "check_web_security": quiet,
         "check_domain_reputation": quiet, "check_domain_dnsbl": quiet, "check_domain_registration": quiet,
-        "check_breaches": quiet, "check_subdomains": {"subdomains": [], "findings": []},
+        "check_breaches": quiet, "check_leak_sites": quiet, "leakcheck_lookup": {"skipped": True, "error": "no key"},
+            "xposedornot_domain": {"skipped": True, "error": "no key"}, "check_subdomains": {"subdomains": [], "findings": []},
         "internetdb_lookup": {"ip": IP, "found": False, "ports": [], "vulns": [], "tags": []},
         "check_ip_blacklists": {"dnsbl": {"listed_on": []}, "feeds": {}, "findings": []},
         "enrich_cves": {},
