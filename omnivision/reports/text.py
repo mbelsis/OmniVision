@@ -31,8 +31,8 @@ def describe_asset(asset) -> str:
 
 # Sections rendered from the "report" block each check returns, in this order.
 GENERIC_SECTIONS = (
-    "email_security", "dns_hardening", "web_security", "subdomains", "reputation",
-    "domain_blacklists", "registration", "breaches", "routing",
+    "http_headers", "email_security", "dns_hardening", "web_security", "subdomains", "reputation",
+    "domain_blacklists", "otx", "registration", "breaches", "routing",
 )
 
 
@@ -53,9 +53,32 @@ def generic_sections(results: Dict) -> List[Dict]:
     return sections
 
 
+def recent_certificates(certificates: List[Dict], limit: int = 5) -> List[Dict]:
+    """The newest certificates, without the duplicates that logs record for each issuance."""
+    seen, unique = set(), []
+    for cert in certificates:
+        key = (cert.get("name"), str(cert.get("date") or "")[:10])
+        if key in seen:
+            continue
+        seen.add(key)
+        unique.append(cert)
+        if len(unique) == limit:
+            break
+    return unique
+
+
+def protocol_label(ssl_data: Dict) -> str:
+    label = str(ssl_data.get("protocol"))
+    if ssl_data.get("client_limited") and label != "TLSv1.3":
+        label += " (the newest this Python installation supports; the server may offer TLSv1.3)"
+    return label
+
+
 def ip_extra_lines(ip_result: Dict) -> List[str]:
     """Lines for the keyless per-IP sources: InternetDB, blacklists and routing."""
     lines: List[str] = []
+    if ip_result.get("hostnames"):
+        lines.append(f"Hosts: {', '.join(ip_result['hostnames'])}")
     internetdb = ip_result.get("internetdb", {})
     if internetdb.get("found"):
         lines.append(f"Open Ports (InternetDB): {', '.join(map(str, internetdb.get('ports', []))) or 'None'}")
@@ -71,12 +94,21 @@ def ip_extra_lines(ip_result: Dict) -> List[str]:
         lines.append(f"Network: {network.get('prefix')} - {owner} - RPKI: {network.get('rpki') or 'not checked'}")
         if network.get("reverse_dns"):
             lines.append(f"Reverse DNS: {network['reverse_dns']}")
+    elif network.get("error"):
+        lines.append("Network: owner and routing data not available")
     blacklists = ip_result.get("blacklists", {})
     dnsbl = blacklists.get("dnsbl") or {}
     if dnsbl.get("checked"):
         listed = dnsbl.get("listed_on") or []
         lines.append(f"DNS Blocklists: {'listed on ' + ', '.join(listed) if listed else 'clean'} "
                      f"({dnsbl['checked']} checked)")
+    abusech = ip_result.get("abusech") or {}
+    if abusech and not abusech.get("skipped"):
+        parts = []
+        for label, key in (("URLhaus", "urlhaus"), ("ThreatFox", "threatfox")):
+            source = abusech.get(key) or {}
+            parts.append(f"{label} {'error' if source.get('error') else 'LISTED' if source.get('listed') else 'clean'}")
+        lines.append(f"abuse.ch: {', '.join(parts)}")
     hits = [name for name, hit in (blacklists.get("feeds") or {}).items() if hit]
     if hits:
         lines.append(f"Threat Feeds: listed in {', '.join(hits)}")
@@ -189,7 +221,7 @@ def format_report_text(results: Dict) -> str:
             if ssl_data.get("cipher_suite"):
                 report.append(f"Cipher Suite: {ssl_data['cipher_suite']}")
             if ssl_data.get("protocol"):
-                report.append(f"Protocol: {ssl_data['protocol']}")
+                report.append(f"Protocol: {protocol_label(ssl_data)}")
             report.append("")
         elif ssl_data.get("error"):
             report.append("SSL CERTIFICATE")
@@ -219,13 +251,6 @@ def format_report_text(results: Dict) -> str:
                 report.append(f"Lookup error: {error}")
             report.append("")
 
-        headers = results.get("http_headers", {})
-        if headers.get("error"):
-            report.append("HTTP SECURITY HEADERS")
-            report.append(RULE)
-            report.append(f"Error: {headers['error']}")
-            report.append("")
-
         cert_data = results.get("certificate_logs", {})
         if cert_data:
             report.append("CERTIFICATE TRANSPARENCY")
@@ -236,7 +261,7 @@ def format_report_text(results: Dict) -> str:
                 certificates = cert_data["certificates"]
                 report.append(f"Found {len(certificates)} certificates in transparency logs")
                 report.append("Most recent certificates:")
-                for index, cert in enumerate(certificates[:5], 1):
+                for index, cert in enumerate(recent_certificates(certificates), 1):
                     names = ", ".join(str(cert.get("name") or "Unknown").splitlines())
                     report.append(f"  {index}. Issuer: {cert.get('issuer') or 'Unknown'}")
                     report.append(f"     Subject: {names}")

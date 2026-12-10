@@ -4,7 +4,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from datetime import datetime, timezone
-from typing import Any, Awaitable, Dict, List, Optional
+from typing import Any, Awaitable, Dict, List, Optional, Sequence
 
 import aiohttp
 
@@ -21,7 +21,7 @@ from .intel.blocklists import IpFeeds, check_domain_dnsbl, check_ip_blacklists
 from .intel.hibp import check_breaches
 from .intel.internetdb import internetdb_findings, internetdb_lookup
 from .intel.rdap import check_domain_registration
-from .intel.reputation import check_domain_reputation
+from .intel.reputation import check_domain_reputation, check_ip_abusech, check_safebrowsing_hosts
 from .intel.vulns import cve_findings, enrich_cves
 from .checks.cloud import check_cloud_exposure
 from .checks.ct_logs import check_certificate_logs
@@ -86,6 +86,7 @@ def ip_findings(ip: str, ip_result: Dict, enrichment: Optional[Dict[str, Dict]] 
         findings.extend(cve_findings(ip, vulns, enrichment or {}))
     findings.extend(internetdb_findings(ip, ip_result.get("internetdb", {})))
     findings.extend(ip_result.get("blacklists", {}).get("findings") or [])
+    findings.extend(ip_result.get("abusech", {}).get("findings") or [])
     if vulns:
         findings.append(
             make_finding(
@@ -172,12 +173,52 @@ DOMAIN_SECTIONS = (
 )
 
 
+SHARED_HOSTING_HINTS = (
+    "bluehost", "hostgator", "unifiedlayer", "websitewelcome", "secureserver.net", "siteground",
+    "dreamhost", "hostinger", "inmotionhosting", "a2hosting", "namecheaphosting",
+)
+
+
+def shared_hosting_provider(ip_result: Dict) -> Optional[str]:
+    """The reverse DNS name, when it shows the address is a shared hosting server."""
+    reverse = str((ip_result.get("network") or {}).get("reverse_dns") or "").lower()
+    return reverse if any(hint in reverse for hint in SHARED_HOSTING_HINTS) else None
+
+
+def _attribute(ip: str, ip_result: Dict, findings: List[Dict]) -> List[Dict]:
+    """Say which host names an address serves, and do not score a hosting provider's own server.
+
+    On shared hosting the open ports and vulnerabilities belong to the
+    provider's platform and to its other customers; the site owner cannot fix them.
+    """
+    names = ip_result.get("hostnames") or []
+    shared = shared_hosting_provider(ip_result)
+    if not names and not shared:
+        return findings
+    label = f"{ip} ({', '.join(names[:3])})" if names else ip
+    attributed = []
+    for finding in findings:
+        finding = dict(finding, finding=str(finding.get("finding", "")).replace(ip, label))
+        if shared:
+            finding["severity"] = "INFO"
+            finding.pop("risk_key", None)
+            finding.pop("weight", None)
+            finding["finding"] += f" [shared hosting server {shared}: the provider's platform, not scored]"
+        attributed.append(finding)
+    if shared:
+        attributed.insert(0, make_finding(
+            "LOW", "Subdomains" if names else "Exposed Services",
+            f"{label} is on a shared hosting server ({shared}). Sites there share an address and "
+            f"software with other customers, outside your control", "subdomains.shared_hosting"))
+    return attributed
+
+
 def compile_findings(results: Dict, now: Optional[datetime] = None) -> List[Dict]:
     """Collect the findings of every section of a scan."""
     findings: List[Dict] = []
     enrichment = results.get("vulnerability_intel") or {}
     for ip, ip_result in results.get("ip_results", {}).items():
-        findings.extend(ip_findings(ip, ip_result, enrichment))
+        findings.extend(_attribute(ip, ip_result, ip_findings(ip, ip_result, enrichment)))
     findings.extend(results.get("routing", {}).get("findings") or [])
 
     if results.get("target_type") == "domain":
@@ -190,7 +231,7 @@ def compile_findings(results: Dict, now: Optional[datetime] = None) -> List[Dict
     return findings
 
 
-async def _guarded(name: str, awaitable: Awaitable[Dict], progress: ProgressTracker) -> Dict:
+async def _guarded(name: str, awaitable: Awaitable[Dict], progress: Optional[ProgressTracker]) -> Dict:
     """Run one check, turning an unexpected failure into an error result."""
     try:
         return await awaitable
@@ -198,7 +239,8 @@ async def _guarded(name: str, awaitable: Awaitable[Dict], progress: ProgressTrac
         logger.exception("%s failed", name)
         return {"error": f"{name} failed: {type(exc).__name__}: {exc}"}
     finally:
-        progress.update(message=name)
+        if progress is not None:
+            progress.update(message=name)
 
 
 async def _scan_typosquatting(domain: str, days: int) -> Dict:
@@ -232,7 +274,48 @@ class ScanContext:
         return name not in self.settings.skip
 
 
-async def _scan_ip(context: ScanContext, ip: str, semaphore: asyncio.Semaphore) -> Dict:
+CDN_EDGE_NOTE = "Port scan skipped: this address is a CDN edge, so a scan would describe the CDN, not your server"
+SUBDOMAIN_HOST_NOTE = ("Not port-scanned: found through a subdomain and may be shared or third-party "
+                       "hosting. Run omnivision against the host name to scan it")
+
+
+def subdomain_hosts(section: Dict, known_ips: Sequence[str], limit: int) -> Dict[str, List[str]]:
+    """Addresses that subdomains point at directly and that the main scan did not cover.
+
+    Names that are aliases (CNAME) are left out: they usually belong to a
+    service provider, not to the organisation being assessed.
+    """
+    hosts: Dict[str, List[str]] = {}
+    for entry in section.get("subdomains") or []:
+        if entry.get("cname"):
+            continue
+        for address in entry.get("addresses") or []:
+            if address in known_ips or not is_public_ip(address):
+                continue
+            if address not in hosts and len(hosts) >= limit:
+                continue
+            hosts.setdefault(address, []).append(entry["name"])
+    return hosts
+
+
+def outside_cdn_finding(ip_results: Dict[str, Dict]) -> Optional[Dict]:
+    """Note hosts that bypass the CDN protecting the main site."""
+    exposed = [
+        f"{', '.join(result['hostnames'][:2])} ({ip})"
+        for ip, result in sorted(ip_results.items())
+        if result.get("hostnames") and "cdn" not in (result.get("internetdb", {}).get("tags") or [])
+    ]
+    if not exposed:
+        return None
+    shown = "; ".join(exposed[:5]) + (f" and {len(exposed) - 5} more" if len(exposed) > 5 else "")
+    return make_finding(
+        "INFO", "Subdomains",
+        f"The main site is behind a CDN, but these hosts are reachable directly and do not get its "
+        f"protection: {shown}")
+
+
+async def _scan_ip(context: ScanContext, ip: str, semaphore: asyncio.Semaphore,
+                   port_scan: bool = True) -> Dict:
     session, settings = context.session, context.settings
     retry = {
         "timeout": settings.request_timeout,
@@ -252,16 +335,47 @@ async def _scan_ip(context: ScanContext, ip: str, semaphore: asyncio.Semaphore) 
                 result["internetdb"] = await internetdb_lookup(session, ip, **retry)
             if context.enabled("blacklists"):
                 result["blacklists"] = await check_ip_blacklists(ip, context.ip_feeds)
+                if settings.abusech_auth_key:
+                    result["abusech"] = await check_ip_abusech(
+                        session, ip, settings.abusech_auth_key, settings.request_timeout)
             if context.enabled("routing"):
                 result["network"] = await context.network.for_ip(ip)
         else:
             result["shodan"] = dict(_NOT_PUBLIC)
             result["abuseipdb"] = dict(_NOT_PUBLIC)
-        if settings.passive or not context.enabled("nmap"):
+        if not port_scan:
+            result["nmap"] = {"error": SUBDOMAIN_HOST_NOTE, "skipped": True, "services": []}
+        elif settings.passive or not context.enabled("nmap"):
             result["nmap"] = {"error": "Port scan skipped", "skipped": True, "services": []}
+        elif "cdn" in (result.get("internetdb", {}).get("tags") or []):
+            result["nmap"] = {"error": CDN_EDGE_NOTE, "skipped": True, "services": []}
         else:
             result["nmap"] = await run_nmap(ip, settings.nmap_args, settings.nmap_timeout)
         return result
+
+
+async def _check_subdomain_reputation(session: Any, settings: Settings, results: Dict) -> None:
+    """Ask Google Safe Browsing about every live subdomain, not only the main domain."""
+    reputation = results.get("reputation")
+    names = [entry["name"] for entry in (results.get("subdomains") or {}).get("subdomains") or []
+             if entry.get("addresses")]
+    if not settings.safebrowsing_api_key or not names or not isinstance(reputation, dict):
+        return
+    try:
+        outcome = await check_safebrowsing_hosts(
+            session, names, settings.safebrowsing_api_key, settings.request_timeout)
+    except Exception as exc:    # an optional extra must not abort the scan
+        logger.warning("Safe Browsing subdomain check failed: %s", exc)
+        return
+    reputation.setdefault("sources", {})["safebrowsing_subdomains"] = outcome
+    lines = reputation.setdefault("report", {"title": "PHISHING AND MALWARE REPUTATION", "lines": []})["lines"]
+    if outcome.get("error"):
+        lines.append(f"Google Safe Browsing (subdomains): {outcome['error']}")
+        return
+    flagged = outcome.get("flagged") or {}
+    lines.append(f"Google Safe Browsing (subdomains): {len(flagged)} of {outcome.get('checked', 0)} flagged"
+                 + (f" - {', '.join(sorted(flagged))}" if flagged else ""))
+    reputation.setdefault("findings", []).extend(outcome.get("findings") or [])
 
 
 async def _run_external_tools(domain: str, settings: Settings) -> Dict:
@@ -374,6 +488,17 @@ async def analyze_target(
                 certificates = results.get("certificate_logs", {}).get("certificates") or []
                 results["subdomains"] = await _guarded(
                     "subdomains", check_subdomains(parsed.value, certificates, session), progress)
+                await _check_subdomain_reputation(session, settings, results)
+                # Subdomains often point at servers the main domain does not: look those up too.
+                extra = subdomain_hosts(results["subdomains"], ips, settings.max_hosts)
+                scans = await asyncio.gather(*(
+                    _guarded(f"IP scan {ip}", _scan_ip(context, ip, semaphore, port_scan=False), None)
+                    for ip in extra))
+                for (ip, names), outcome in zip(extra.items(), scans):
+                    if "error" in outcome and "nmap" not in outcome:
+                        continue
+                    outcome["hostnames"] = names
+                    results["ip_results"][ip] = outcome
             else:
                 progress.update()
             if settings.tools and active:
@@ -408,6 +533,9 @@ async def analyze_target(
         cdn = detect_cdn(results)
         if cdn:
             results["cdn_detected"] = cdn
+            note = outside_cdn_finding(results["ip_results"])
+            if note and isinstance(results.get("subdomains"), dict):
+                results["subdomains"].setdefault("findings", []).append(note)
 
         results["findings"] = compile_findings(results, datetime.now(timezone.utc))
         results["risk_score"] = calculate_risk_score(results["findings"])

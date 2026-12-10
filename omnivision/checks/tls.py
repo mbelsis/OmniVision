@@ -260,6 +260,8 @@ async def check_ssl_cert(domain: str, port: int = 443, timeout: float = 10.0,
             "cipher_suite": cipher[0] if cipher else None,
             "cipher_bits": cipher[2] if cipher else None,
             "protocol": protocol,
+            # Without TLS 1.3 support here, the protocol shown is this client's best, not the server's.
+            "client_limited": not getattr(ssl, "HAS_TLSv1_3", False),
             "verified": True,
             "verify_error": None,
         }

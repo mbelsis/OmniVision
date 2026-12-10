@@ -17,6 +17,8 @@ def build_recommendations(findings: Iterable[Dict]) -> List[str]:
         category = finding.get("category", "")
         text = str(finding.get("finding", ""))
         lowered = text.lower()
+        if "not scored]" in lowered:
+            continue        # a hosting provider's server: nothing the site owner can fix there
         scored = bool(finding.get("risk_key"))
 
         if category == "Email Security":
@@ -88,6 +90,13 @@ def build_recommendations(findings: Iterable[Dict]) -> List[str]:
                 recommendations.add("Publish CAA records naming the certificate authorities you use")
             if "/24" in lowered:
                 recommendations.add("Host nameservers in at least two separate networks")
+        elif category == "Subdomains":
+            if "non-production" in lowered:
+                recommendations.add("Take non-production and legacy hosts off the internet, or restrict them to a VPN or allow-list")
+            if "shared hosting" in lowered:
+                recommendations.add("Move sites off shared hosting or retire them; you cannot patch or firewall a shared server")
+            if "reachable directly" in lowered:
+                recommendations.add("Review hosts outside the CDN: patch them, restrict access, and assess each one directly")
         elif category == "Subdomain Takeover":
             recommendations.add("Remove DNS records that point to cloud resources you no longer control")
         elif category == "Web Security":

@@ -269,7 +269,7 @@ Result: 2 high, 2 medium, 10 low, 1 info
     <tr><td class="param"><code>--otx-key KEY</code></td><td>AlienVault OTX API key. Environment variable: <code>OTX_API_KEY</code>.</td><td>Shows whether the domain appears in community threat reports.</td></tr>
     <tr><td class="param"><code>--censys-id ID</code>, <code>--censys-secret SECRET</code></td><td>Censys API credentials; both are required. Environment variables: <code>CENSYS_API_ID</code>, <code>CENSYS_API_SECRET</code>.</td><td>A second, independent view of open ports and services.</td></tr>
     <tr><td class="param"><code>--virustotal-key KEY</code></td><td>VirusTotal API key. Environment variable: <code>VIRUSTOTAL_API_KEY</code>.</td><td>Shows whether security vendors flag your domain as malicious.</td></tr>
-    <tr><td class="param"><code>--abusech-key KEY</code></td><td>abuse.ch Auth-Key. Environment variable: <code>ABUSECH_AUTH_KEY</code>.</td><td>Checks URLhaus for malware hosted on your domain.</td></tr>
+    <tr><td class="param"><code>--abusech-key KEY</code></td><td>abuse.ch Auth-Key. Environment variable: <code>ABUSECH_AUTH_KEY</code>.</td><td>Checks URLhaus and ThreatFox for malware hosted on, or controlled from, your domain and each of its addresses.</td></tr>
     <tr><td class="param"><code>--safebrowsing-key KEY</code></td><td>Google Safe Browsing API key. Environment variable: <code>GOOGLE_SAFE_BROWSING_KEY</code>.</td><td>Shows whether browsers warn visitors away from your site.</td></tr>
   </table>
   </div>
@@ -329,11 +329,11 @@ Result: 2 high, 2 medium, 10 low, 1 info
     <tr><th>Variable</th><th>Adds</th></tr>
     <tr><td><code>SHODAN_API_KEY</code></td><td>Full Shodan host data</td></tr>
     <tr><td><code>ABUSEIPDB_API_KEY</code></td><td>Abuse confidence score per IP</td></tr>
-    <tr><td><code>OTX_API_KEY</code></td><td>AlienVault OTX threat pulses</td></tr>
+    <tr><td><code>OTX_API_KEY</code></td><td>Community threat reports on AlienVault OTX that name your domain, with titles and links (leads to review, not proof)</td></tr>
     <tr><td><code>CENSYS_API_ID</code>, <code>CENSYS_API_SECRET</code></td><td>Censys host data</td></tr>
-    <tr><td><code>VIRUSTOTAL_API_KEY</code></td><td>Vendor detections for the domain</td></tr>
-    <tr><td><code>ABUSECH_AUTH_KEY</code></td><td>URLhaus malware-hosting listings</td></tr>
-    <tr><td><code>GOOGLE_SAFE_BROWSING_KEY</code></td><td>Google Safe Browsing status</td></tr>
+    <tr><td><code>VIRUSTOTAL_API_KEY</code></td><td>Which security vendors flag the domain as malicious or suspicious. One lookup per scan; the free key is for non-commercial use</td></tr>
+    <tr><td><code>ABUSECH_AUTH_KEY</code></td><td>URLhaus (malware hosted on your domain or addresses) and ThreatFox (recorded as botnet command servers or other malware infrastructure)</td></tr>
+    <tr><td><code>GOOGLE_SAFE_BROWSING_KEY</code></td><td>Whether Google Safe Browsing flags the domain or any discovered subdomain (site-level listings only)</td></tr>
   </table>
   </div>
 </section>

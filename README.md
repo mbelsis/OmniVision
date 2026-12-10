@@ -128,7 +128,7 @@ omnivision [options] target
 | `--otx-key KEY` | AlienVault OTX API key. Environment variable: `OTX_API_KEY`. | Shows whether the domain appears in community threat reports. |
 | `--censys-id ID`, `--censys-secret SECRET` | Censys API credentials; both are required. Environment variables: `CENSYS_API_ID`, `CENSYS_API_SECRET`. | A second, independent view of open ports and services. |
 | `--virustotal-key KEY` | VirusTotal API key. Environment variable: `VIRUSTOTAL_API_KEY`. | Shows whether security vendors flag your domain as malicious. |
-| `--abusech-key KEY` | abuse.ch Auth-Key. Environment variable: `ABUSECH_AUTH_KEY`. | Checks URLhaus for malware hosted on your domain. |
+| `--abusech-key KEY` | abuse.ch Auth-Key. Environment variable: `ABUSECH_AUTH_KEY`. | Checks URLhaus and ThreatFox for malware hosted on, or controlled from, your domain and each of its addresses. |
 | `--safebrowsing-key KEY` | Google Safe Browsing API key. Environment variable: `GOOGLE_SAFE_BROWSING_KEY`. | Shows whether browsers warn visitors away from your site. |
 
 **Other**
@@ -359,6 +359,12 @@ omnivision example.com --passive --no-progress || echo "scan failed"
 | Routing | Origin network and RPKI validity of each prefix | Team Cymru, RIPEstat |
 | Breaches | Public data breaches recorded for the domain | Have I Been Pwned |
 
+How addresses are handled:
+
+- **Hosts behind subdomains.** Subdomains often point at servers the main domain does not (an old site, a staging server, a VPN gateway). Each such address is looked up in the third-party sources and listed in the report with its host names. It is never port-scanned automatically, because it may be shared or third-party hosting; run OmniVision against that host name to scan it.
+- **CDN edges are not port-scanned.** When an address belongs to a CDN such as Cloudflare, a port scan would describe the CDN, not your server, so it is skipped.
+- **Shared hosting is reported but not scored.** If an address is a hosting provider's shared server, its open ports and vulnerabilities are shown as information only: they belong to the provider's platform, not to you.
+
 ### Optional API keys
 
 There are four ways to supply a key. If the same key is given more than once, the later one in this list wins:
@@ -397,17 +403,19 @@ cp .env.example ~/.config/omnivision/.env
 chmod 600 ~/.config/omnivision/.env
 ```
 
+Check each provider's terms before relying on a free key. In particular, VirusTotal's free public API is limited to 4 lookups a minute and 500 a day, and its terms do not allow use in business workflows or commercial products; that needs a premium key.
+
 The file holds secrets. Do not commit or share it; `.gitignore` already excludes `.env`. OmniVision warns if other users of the computer can read the file, reads only the key names listed below, and never prints key values. Run with `-v` to see which file was loaded.
 
 | Variable | Flag | Adds |
 | --- | --- | --- |
 | `SHODAN_API_KEY` | `--shodan-key` | Full Shodan host data: organization, country, operating system and Shodan's own port and vulnerability records |
 | `ABUSEIPDB_API_KEY` | `--abuseipdb-key` | Abuse confidence score per IP |
-| `OTX_API_KEY` | `--otx-key` | AlienVault OTX threat pulses |
+| `OTX_API_KEY` | `--otx-key` | Community threat reports on AlienVault OTX that name your domain, listed with titles and links. Anyone can publish one, so they are leads to review, not proof. OTX does not reject a wrong key, so a typing mistake goes unnoticed |
 | `CENSYS_API_ID`, `CENSYS_API_SECRET` | `--censys-id`, `--censys-secret` | Censys host data |
-| `VIRUSTOTAL_API_KEY` | `--virustotal-key` | Vendor detections for the domain |
-| `ABUSECH_AUTH_KEY` | `--abusech-key` | URLhaus malware-hosting listings |
-| `GOOGLE_SAFE_BROWSING_KEY` | `--safebrowsing-key` | Google Safe Browsing status |
+| `VIRUSTOTAL_API_KEY` | `--virustotal-key` | Which security vendors flag the domain as malicious or suspicious. Uses one lookup per scan |
+| `ABUSECH_AUTH_KEY` | `--abusech-key` | abuse.ch URLhaus (malware hosted on your domain or addresses) and ThreatFox (your domain or addresses recorded as botnet command servers or other malware infrastructure) |
+| `GOOGLE_SAFE_BROWSING_KEY` | `--safebrowsing-key` | Whether Google Safe Browsing flags the domain or any discovered subdomain, which makes browsers show a warning page. Only site-level listings are found: a listing for one specific page inside a site is not |
 
 ## External tools and prerequisites
 

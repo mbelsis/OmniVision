@@ -19,7 +19,8 @@ RECENT_DAYS = 30
 CRT_SH_ATTEMPTS = 3
 CRT_SH_RETRY_DELAY = 3.0
 NON_PRODUCTION_LABELS = frozenset(
-    {"test", "testing", "dev", "devel", "development", "stage", "staging", "stg", "uat", "qa", "sandbox", "preprod"}
+    {"test", "testing", "dev", "devel", "development", "stage", "staging", "stg", "uat", "qa", "sandbox", "preprod",
+     "old", "legacy"}
 )
 _MAX_NAMES_IN_FINDING = 5
 

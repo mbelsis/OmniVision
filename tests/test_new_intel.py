@@ -487,3 +487,162 @@ def test_no_breaches_and_errors():
     assert result["findings"] == [] and "No public breaches" in result["report"]["lines"][0]
     session = FakeSession({hibp.API_URL: FakeResponse(429, {"message": "rate limit"})})
     assert "HIBP lookup failed" in run(hibp.check_breaches(session, "example.com"))["error"]
+
+
+# --- abuse.ch: URLhaus totals and ThreatFox ---------------------------------
+
+from omnivision.intel import threatfox  # noqa: E402
+
+
+def tf_entry(ioc, ioc_type="domain", threat="botnet_cc", malware="Vidar"):
+    return {"ioc": ioc, "ioc_type": ioc_type, "threat_type": threat, "malware_printable": malware,
+            "confidence_level": 100, "first_seen": "2026-12-01 00:00:00 UTC", "last_seen": None}
+
+
+@pytest.mark.parametrize(
+    "ioc, ioc_type, host",
+    [("C2.Example.com", "domain", "c2.example.com"), ("93.184.216.34:8080", "ip:port", "93.184.216.34"),
+     ("https://pay.example.com/gate.php", "url", "pay.example.com"), ("abcdef", "sha256_hash", None)],
+)
+def test_ioc_host(ioc, ioc_type, host):
+    assert threatfox.ioc_host(ioc, ioc_type) == host
+
+
+def test_threatfox_keeps_only_indicators_on_the_target():
+    body = {"query_status": "ok", "data": [
+        tf_entry("c2.example.com"), tf_entry("example.com"), tf_entry("notexample.com"),
+        tf_entry("example.com.evil.test"), tf_entry("http://evil.test/example.com/x", "url"),
+        tf_entry("https://login.example.com/a", "url", "payload_delivery", "Lumma"),
+        tf_entry("deadbeef", "sha256_hash"),
+    ]}
+    session = FakeSession({threatfox.THREATFOX_URL: FakeResponse(200, body)})
+    result = run(threatfox.threatfox_lookup(session, "example.com", "KEY"))
+    assert result["listed"] and result["count"] == 3
+    assert result["malware"] == ["Lumma", "Vidar"] and result["threat_types"] == ["botnet_cc", "payload_delivery"]
+    call = session.calls[0]
+    assert call["headers"] == {"Auth-Key": "KEY"}
+    assert call["json"] == {"query": "search_ioc", "search_term": "example.com", "exact_match": False}
+    finding = threatfox.threatfox_findings("example.com", result)[0]
+    assert finding["severity"] == "CRITICAL" and "3 indicators" in finding["finding"]
+
+
+def test_threatfox_ip_no_result_errors_and_missing_key():
+    body = {"query_status": "ok", "data": [tf_entry("93.184.216.34:443", "ip:port"), tf_entry("193.184.216.34:443", "ip:port")]}
+    session = FakeSession({threatfox.THREATFOX_URL: FakeResponse(200, body)})
+    assert run(threatfox.threatfox_lookup(session, IP, "K"))["count"] == 1
+
+    none = FakeSession({threatfox.THREATFOX_URL: FakeResponse(200, {"query_status": "no_result", "data": "nothing"})})
+    result = run(threatfox.threatfox_lookup(none, IP, "K"))
+    assert result["listed"] is False and threatfox.threatfox_findings(IP, result) == []
+
+    denied = FakeSession({threatfox.THREATFOX_URL: FakeResponse(403)})
+    assert "HTTP 403" in run(threatfox.threatfox_lookup(denied, IP, "K"))["error"]
+    odd = FakeSession({threatfox.THREATFOX_URL: FakeResponse(200, {"query_status": "illegal_search_term"})})
+    assert "illegal_search_term" in run(threatfox.threatfox_lookup(odd, IP, "K"))["error"]
+
+    silent = FakeSession()
+    assert run(threatfox.threatfox_lookup(silent, IP, "")) == {"skipped": True} and silent.calls == []
+
+
+def test_urlhaus_uses_the_reported_total_and_grades_history_lower():
+    body = {"query_status": "ok", "url_count": "6", "firstseen": "2023-03-28 11:35:11 UTC",
+            "urls": [{"url_status": "offline"}]}
+    session = FakeSession({reputation.URLHAUS_HOST_URL: FakeResponse(200, body)})
+    result = run(reputation.check_urlhaus(session, "example.com", "K"))
+    assert result == {"listed": True, "urls": 6, "online": 0, "first_seen": "2023-03-28 11:35:11 UTC"}
+    finding = reputation.urlhaus_finding("example.com", result)
+    assert finding["severity"] == "MEDIUM" and finding["risk_key"] == "threat_intel.malware_history"
+    assert "since 2023-03-28" in finding["finding"]
+    live = reputation.urlhaus_finding("example.com", dict(result, online=2))
+    assert live["severity"] == "CRITICAL" and live["risk_key"] == "threat_intel.malware_listed"
+
+
+def test_ip_abusech_combines_both_sources_and_needs_a_key():
+    session = FakeSession({
+        reputation.URLHAUS_HOST_URL: FakeResponse(200, {"query_status": "ok", "url_count": "1", "urls": [{"url_status": "online"}]}),
+        threatfox.THREATFOX_URL: FakeResponse(200, {"query_status": "ok", "data": [tf_entry(f"{IP}:443", "ip:port")]}),
+    })
+    result = run(reputation.check_ip_abusech(session, IP, "K"))
+    assert keys(result["findings"]) == ["threat_intel.malware_listed", "threat_intel.malware_listed"]
+    assert session.calls[0]["data"] == {"host": IP}
+    assert run(reputation.check_ip_abusech(FakeSession(), IP, "")) == {"skipped": True}
+
+
+def test_domain_reputation_includes_threatfox():
+    session = reputation_session(**{
+        reputation.URLHAUS_HOST_URL: FakeResponse(200, {"query_status": "no_results"}),
+        threatfox.THREATFOX_URL: FakeResponse(200, {"query_status": "ok", "data": [tf_entry("c2.example.com")]}),
+    })
+    result = check_reputation(session, abusech_auth_key="A")
+    assert keys(result["findings"]) == ["threat_intel.malware_listed"]
+    assert any(line.startswith("ThreatFox: LISTED - 1 indicator (botnet_cc: Vidar)") for line in result["report"]["lines"])
+    assert "threatfox" in check_reputation(reputation_session())["report"]["lines"][-1]
+
+
+# --- Google Safe Browsing ---------------------------------------------------
+
+def sb_match(url, kind):
+    return {"threatType": kind, "threat": {"url": url}}
+
+
+def test_safebrowsing_reports_matched_urls_and_google_error_text():
+    session = FakeSession({reputation.SAFEBROWSING_URL: FakeResponse(200, {"matches": [
+        sb_match("https://example.com/", "MALWARE"), sb_match("https://example.com/", "SOCIAL_ENGINEERING"),
+        sb_match("https://example.com/", "MALWARE")]})})
+    result = run(reputation.check_safebrowsing(session, "example.com", "G"))
+    assert result == {"listed": True, "threats": ["MALWARE", "SOCIAL_ENGINEERING"],
+                      "matches": {"https://example.com/": ["MALWARE", "SOCIAL_ENGINEERING"]}}
+    entries = session.calls[0]["json"]["threatInfo"]["threatEntries"]
+    assert entries == [{"url": "http://example.com/"}, {"url": "https://example.com/"}]
+
+    denied = FakeSession({reputation.SAFEBROWSING_URL: FakeResponse(400, {"error": {"message": "API key not valid."}})})
+    assert run(reputation.check_safebrowsing(denied, "example.com", "bad"))["error"] == \
+        "Safe Browsing lookup failed: HTTP 400: API key not valid."
+
+
+def test_safebrowsing_hosts_checks_all_names_in_one_request():
+    session = FakeSession({reputation.SAFEBROWSING_URL: FakeResponse(200, {"matches": [
+        sb_match("https://old.example.com/", "MALWARE"), sb_match("http://old.example.com/", "SOCIAL_ENGINEERING")]})})
+    result = run(reputation.check_safebrowsing_hosts(session, ["www.example.com", "old.example.com"], "G"))
+    assert len(session.calls) == 1 and len(session.calls[0]["json"]["threatInfo"]["threatEntries"]) == 4
+    assert result["checked"] == 2 and result["flagged"] == {"old.example.com": ["MALWARE", "SOCIAL_ENGINEERING"]}
+    assert keys(result["findings"]) == ["threat_intel.phishing_listed"]
+    assert "old.example.com" in result["findings"][0]["finding"]
+
+
+def test_safebrowsing_hosts_without_key_names_or_matches():
+    assert run(reputation.check_safebrowsing_hosts(FakeSession(), ["a.example.com"], "")) == {"skipped": True}
+    empty = FakeSession()
+    assert run(reputation.check_safebrowsing(empty, "", "G", urls=[]))["listed"] is False and empty.calls == []
+    clean = FakeSession({reputation.SAFEBROWSING_URL: FakeResponse(200, {})})
+    result = run(reputation.check_safebrowsing_hosts(clean, ["a.example.com"], "G"))
+    assert result == {"checked": 1, "flagged": {}, "findings": []}
+
+
+# --- VirusTotal details -----------------------------------------------------
+
+def vt_body(malicious=0, suspicious=0, verdicts=None):
+    return {"data": {"attributes": {"last_analysis_stats": {"malicious": malicious, "suspicious": suspicious},
+                                    "reputation": -5, "last_analysis_results": verdicts or {}}}}
+
+
+def test_virustotal_names_the_vendors_that_flag_the_domain():
+    verdicts = {"VendorB": {"category": "malicious"}, "VendorA": {"category": "suspicious"},
+                "VendorC": {"category": "harmless"}, "Broken": None}
+    session = reputation_session(**{"https://www.virustotal.com/": FakeResponse(200, vt_body(1, 1, verdicts))})
+    result = check_reputation(session, virustotal_api_key="V")
+    assert result["sources"]["virustotal"]["flagged_by"] == ["VendorA", "VendorB"]
+    assert "(VendorA, VendorB)" in result["findings"][0]["finding"]
+
+
+def test_virustotal_suspicious_only_is_an_unscored_low_finding():
+    session = reputation_session(**{"https://www.virustotal.com/": FakeResponse(200, vt_body(0, 2))})
+    finding = check_reputation(session, virustotal_api_key="V")["findings"][0]
+    assert finding["severity"] == "LOW" and "risk_key" not in finding and "2 security vendors" in finding["finding"]
+
+
+@pytest.mark.parametrize("status, text", [(401, "API key was rejected"), (429, "quota used up"), (500, "HTTP 500")])
+def test_virustotal_errors_are_explained(status, text):
+    session = FakeSession({"https://www.virustotal.com/": FakeResponse(status)})
+    assert text in run(reputation.check_virustotal(session, "example.com", "V"))["error"]
+    assert len(session.calls) == 1          # never retried: each call spends quota

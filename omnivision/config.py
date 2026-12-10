@@ -38,10 +38,11 @@ RISK_WEIGHTS: Dict[str, object] = {
         "no_content_type_options": 5,
     },
     "threat_intel": {
-        "otx_pulses": 15,
+        "otx_pulses": 5,
         "malware": 25,
         "phishing_listed": 40,
         "malware_listed": 40,
+        "malware_history": 15,
         "vendor_flagged": 25,
     },
     "vulnerabilities": {
@@ -73,6 +74,8 @@ RISK_WEIGHTS: Dict[str, object] = {
     "subdomains": {
         "takeover": 30,
         "dangling_cname": 15,
+        "non_production": 5,
+        "shared_hosting": 5,
     },
     "web_security": {
         "no_https_redirect": 10,
