@@ -16,9 +16,20 @@ OmniVision is an external attack-surface scanner. Point it at a domain, an IP ad
 Requires Python 3.9 or newer.
 
 ```bash
-python -m venv .venv
-.venv/bin/pip install -e .          # installs the `omnivision` command
+git clone https://github.com/mbelsis/OmniVision.git
+cd OmniVision
+python3 -m venv .venv
+source .venv/bin/activate            # Windows: .venv\Scripts\activate
+python -m pip install --upgrade pip
+pip install -e .
+omnivision --version
 ```
+
+Notes:
+
+- On macOS and most Linux systems the command is `python3`, not `python`. Inside the activated environment both names work.
+- Do not skip the `pip` upgrade. The `pip` bundled with older Pythons (for example the one shipped with macOS) is too old for this install and fails with `File "setup.py" or "setup.cfg" not found`.
+- The `omnivision` command exists only while the environment is activated. In a new terminal, run `source .venv/bin/activate` again, or call it directly as `.venv/bin/omnivision`.
 
 Optional extras, both described under [External tools and prerequisites](#external-tools-and-prerequisites):
 
@@ -34,7 +45,7 @@ omnivision 203.0.113.10                     # a single address
 omnivision 203.0.113.0/24 --max-hosts 64    # a subnet
 omnivision example.com --tools nuclei,zap   # add Docker-based vulnerability scanners
 omnivision example.com -o all --output-dir reports
-python -m omnivision example.com            # same as the `omnivision` command
+python3 -m omnivision example.com           # same as the `omnivision` command
 ```
 
 Raw JSON is always saved. `--output` adds `text` (default), `html`, `csv` or `all`.
@@ -335,11 +346,12 @@ Each report has a risk level and score, a per-category breakdown, findings by se
 ## Development
 
 ```bash
-.venv/bin/pip install -r requirements-dev.txt
-.venv/bin/python -m pytest -q
+source .venv/bin/activate
+pip install -r requirements-dev.txt
+python -m pytest -q
 ```
 
-The test suite makes no network connections; an automatic fixture blocks sockets.
+The test suite makes no network connections; an automatic fixture blocks sockets. It passes on Python 3.9 and 3.12.
 
 Layout:
 
