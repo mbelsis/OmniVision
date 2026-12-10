@@ -21,6 +21,7 @@ from .intel.blocklists import IpFeeds, check_domain_dnsbl, check_ip_blacklists
 from .intel.hibp import check_breaches
 from .intel.leak_sites import check_leak_sites
 from .intel.leakcheck import leakcheck_lookup
+from .intel.xposedornot import check_email_exposure, xposedornot_domain
 from .intel.internetdb import internetdb_findings, internetdb_lookup
 from .intel.rdap import check_domain_registration
 from .intel.reputation import check_domain_reputation, check_ip_abusech, check_safebrowsing_hosts
@@ -172,7 +173,8 @@ def typosquatting_findings(section: Dict) -> List[Dict]:
 DOMAIN_SECTIONS = (
     "dns_security", "email_security", "dns_hardening", "http_headers", "web_security",
     "certificate_logs", "subdomains", "cloud_exposure", "reputation", "domain_blacklists",
-    "registration", "breaches", "leaked_credentials", "leak_sites", "otx",
+    "registration", "breaches", "leaked_credentials", "exposed_accounts", "email_exposure",
+    "leak_sites", "otx",
 )
 
 
@@ -468,6 +470,8 @@ async def analyze_target(
                 "registration": lambda: check_domain_registration(session, domain, timeout),
                 "breaches": lambda: check_breaches(session, domain, timeout, api_key=settings.hibp_api_key),
                 "leaked_credentials": lambda: leakcheck_lookup(session, domain, settings.leakcheck_api_key, timeout),
+                "exposed_accounts": lambda: xposedornot_domain(
+                    session, domain, settings.xposedornot_api_key, timeout),
                 "leak_sites": lambda: check_leak_sites(
                     session, domain, settings.company, timeout, api_key=settings.ransomware_live_api_key),
                 "otx": lambda: otx_lookup(
@@ -476,6 +480,8 @@ async def analyze_target(
                 "typosquatting": lambda: _scan_typosquatting(domain, settings.typosquat_days),
                 "ssl_cert": lambda: check_ssl_cert(domain, timeout=timeout, probe_protocols=active),
             }
+            if settings.emails:
+                available["email_exposure"] = lambda: check_email_exposure(session, settings.emails, timeout)
             domain_checks = {name: build() for name, build in available.items() if context.enabled(name)}
 
         ips = results["ips"]

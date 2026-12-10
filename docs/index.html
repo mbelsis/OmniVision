@@ -245,6 +245,7 @@ Result: 2 high, 2 medium, 10 low, 1 info
     <tr><td class="param"><code>--skip LIST</code></td><td>Leaves out the named checks. Comma-separated; the accepted names are listed below this table.</td><td>Speeds up a scan, avoids a slow or irrelevant check (typosquatting is the slowest), or narrows the report to one topic.</td></tr>
     <tr><td class="param"><code>--days N</code></td><td>How far back to look for newly registered look-alike (typosquatting) domains. Default 30.</td><td>A recently registered look-alike is a likely phishing setup. Use a larger number for a first assessment and a smaller one for regular monitoring.</td></tr>
     <tr><td class="param"><code>--company NAME</code></td><td>Company name to look for on ransomware leak sites, in addition to the domain.</td><td>Leak sites often name the company rather than its domain. Similar names are reported as leads to confirm.</td></tr>
+    <tr><td class="param"><code>--emails FILE</code></td><td>Text file with email addresses, one per line. Each is looked up in two free breach indexes, XposedOrNot and LeakCheck. No key needed.</td><td>Shows which of your own addresses appear in breaches and whether a password was exposed. The first 25 are checked, as the free services limit lookups.</td></tr>
     <tr><td class="param"><code>--max-hosts N</code></td><td>Maximum number of addresses scanned for a subnet, or for a domain that resolves to many addresses. Default 256.</td><td>Protects against accidentally scanning a huge range. If the limit is hit, the report says only the first N hosts were scanned.</td></tr>
     <tr><td class="param"><code>--parallel N</code>, <code>-p N</code></td><td>Concurrency factor from 1 to 5. Default 1, which scans five addresses at a time; each step adds five more.</td><td>Higher values finish subnets faster but send more traffic at once and are more likely to hit rate limits on the free data sources.</td></tr>
     <tr><td class="param"><code>--nmap-timeout N</code></td><td>Seconds to wait for the nmap scan of each address. Default 300.</td><td>Hosts behind firewalls can make nmap very slow. Raise it to avoid cut-off scans; lower it to keep subnet scans moving.</td></tr>
@@ -276,6 +277,7 @@ Result: 2 high, 2 medium, 10 low, 1 info
     <tr><td class="param"><code>--hibp-key KEY</code></td><td>Have I Been Pwned API key. Environment variable: <code>HIBP_API_KEY</code>.</td><td>Adds the number of your email addresses found in breaches and the accounts found in infostealer logs. Works only for domains you have verified with Have I Been Pwned.</td></tr>
     <tr><td class="param"><code>--ransomware-live-key KEY</code></td><td>ransomware.live API key. Environment variable: <code>RANSOMWARE_LIVE_API_KEY</code>.</td><td>Optional. Adds details for a leak-site listing: data claimed, ransom, and passwords captured by malware.</td></tr>
     <tr><td class="param"><code>--leakcheck-key KEY</code></td><td>LeakCheck API key. Environment variable: <code>LEAKCHECK_API_KEY</code>.</td><td>Counts the accounts at your domain found in leaked data and infostealer logs. Needs a paid plan with API access. Passwords are never stored or shown.</td></tr>
+    <tr><td class="param"><code>--xposedornot-key KEY</code></td><td>XposedOrNot API key. Environment variable: <code>XPOSEDORNOT_API_KEY</code>.</td><td>Free domain-wide search for addresses found in breaches. Works for a domain you have verified with XposedOrNot.</td></tr>
     <tr><td class="param"><code>--safebrowsing-key KEY</code></td><td>Google Safe Browsing API key. Environment variable: <code>GOOGLE_SAFE_BROWSING_KEY</code>.</td><td>Shows whether browsers warn visitors away from your site.</td></tr>
   </table>
   </div>
@@ -287,7 +289,7 @@ Result: 2 high, 2 medium, 10 low, 1 info
     <tr><td class="param"><code>-h</code>, <code>--help</code></td><td>Prints the built-in summary of all options and exits.</td><td>A quick reminder without opening this page.</td></tr>
   </table>
   </div>
-  <p class="hint" style="margin-top:22px">Names accepted by <code>--skip</code>: <code>dns_security</code>, <code>email_security</code>, <code>dns_hardening</code>, <code>http_headers</code>, <code>web_security</code>, <code>certificate_logs</code>, <code>subdomains</code>, <code>cloud_exposure</code>, <code>reputation</code>, <code>domain_blacklists</code>, <code>registration</code>, <code>breaches</code>, <code>leaked_credentials</code>, <code>leak_sites</code>, <code>otx</code>, <code>typosquatting</code>, <code>ssl_cert</code>, <code>internetdb</code>, <code>blacklists</code>, <code>routing</code>, <code>nmap</code>.</p>
+  <p class="hint" style="margin-top:22px">Names accepted by <code>--skip</code>: <code>dns_security</code>, <code>email_security</code>, <code>dns_hardening</code>, <code>http_headers</code>, <code>web_security</code>, <code>certificate_logs</code>, <code>subdomains</code>, <code>cloud_exposure</code>, <code>reputation</code>, <code>domain_blacklists</code>, <code>registration</code>, <code>breaches</code>, <code>leaked_credentials</code>, <code>exposed_accounts</code>, <code>email_exposure</code>, <code>leak_sites</code>, <code>otx</code>, <code>typosquatting</code>, <code>ssl_cert</code>, <code>internetdb</code>, <code>blacklists</code>, <code>routing</code>, <code>nmap</code>.</p>
   <p class="hint">Prefer the environment variable or <code>--prompt-api-keys</code> for keys: a key typed as a flag is saved in your shell history. All keys are optional.</p>
 </section>
 
@@ -342,6 +344,7 @@ Result: 2 high, 2 medium, 10 low, 1 info
     <tr><td><code>HIBP_API_KEY</code></td><td>Have I Been Pwned domain search: email addresses at your domain found in breaches, and accounts found in infostealer logs. The domain must be verified in your Have I Been Pwned dashboard</td></tr>
     <tr><td><code>RANSOMWARE_LIVE_API_KEY</code></td><td>Extra detail for ransomware leak-site listings. Free key; the check also works without it</td></tr>
     <tr><td><code>LEAKCHECK_API_KEY</code></td><td>LeakCheck domain search: accounts at your domain in leaked data and infostealer logs, as counts only. Needs a paid plan with API access</td></tr>
+    <tr><td><code>XPOSEDORNOT_API_KEY</code></td><td>XposedOrNot domain search, free: addresses at your domain found in breaches, counted per breach. Verify the domain at xposedornot.com/domain to get the key</td></tr>
     <tr><td><code>GOOGLE_SAFE_BROWSING_KEY</code></td><td>Whether Google Safe Browsing flags the domain or any discovered subdomain (site-level listings only)</td></tr>
   </table>
   </div>

@@ -33,7 +33,7 @@ def describe_asset(asset) -> str:
 # Sections rendered from the "report" block each check returns, in this order.
 GENERIC_SECTIONS = (
     "http_headers", "email_security", "dns_hardening", "web_security", "subdomains", "reputation",
-    "domain_blacklists", "otx", "registration", "breaches", "leaked_credentials", "leak_sites", "routing",
+    "domain_blacklists", "otx", "registration", "breaches", "leaked_credentials", "exposed_accounts", "email_exposure", "leak_sites", "routing",
 )
 
 
