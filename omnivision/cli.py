@@ -9,7 +9,7 @@ import os
 import sys
 from typing import Dict, List, Optional
 
-from . import __version__
+from . import __version__, banner
 from .checks.external_tools import AVAILABLE_TOOLS
 from .config import Settings, default_env_files, env_file_is_exposed, read_env_file
 from .reports import OUTPUT_FORMATS, format_report_text, save_report
@@ -49,6 +49,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--parallel", "-p", type=int, default=1,
                         help="Parallel processing factor, 1-5 (default: 1)")
     parser.add_argument("--no-progress", action="store_true", help="Disable progress bars")
+    parser.add_argument("--no-banner", action="store_true", help="Do not show the logo at start-up")
     parser.add_argument("--nmap-timeout", type=float, default=300.0,
                         help="Seconds to wait for each nmap scan (default: 300)")
     parser.add_argument("--passive", action="store_true",
@@ -248,6 +249,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     if args.prompt_api_keys:
         prompt_for_api_keys(settings)
 
+    banner.show(sys.stderr, enabled=not args.no_banner)
     print(f"Starting reconnaissance on {args.target}...", file=sys.stderr)
     try:
         results = asyncio.run(analyze_target(args.target, settings))
