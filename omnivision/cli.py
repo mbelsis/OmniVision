@@ -70,8 +70,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--shodan-key", default="", help="Shodan API key (or SHODAN_API_KEY)")
     parser.add_argument("--abuseipdb-key", default="", help="AbuseIPDB API key (or ABUSEIPDB_API_KEY)")
     parser.add_argument("--otx-key", default="", help="AlienVault OTX API key (or OTX_API_KEY)")
-    parser.add_argument("--censys-id", default="", help="Censys API ID (or CENSYS_API_ID)")
-    parser.add_argument("--censys-secret", default="", help="Censys API secret (or CENSYS_API_SECRET)")
+    parser.add_argument("--censys-token", default="",
+                        help="Censys personal access token (or CENSYS_API_TOKEN)")
     parser.add_argument("--virustotal-key", default="", help="VirusTotal API key (or VIRUSTOTAL_API_KEY)")
     parser.add_argument("--abusech-key", default="", help="abuse.ch Auth-Key for URLhaus (or ABUSECH_AUTH_KEY)")
     parser.add_argument("--safebrowsing-key", default="",
@@ -96,7 +96,7 @@ def prompt_for_api_keys(settings: Settings, ask=getpass.getpass) -> None:
         ("shodan_api_key", "Shodan API key"),
         ("abuseipdb_api_key", "AbuseIPDB API key"),
         ("otx_api_key", "OTX API key"),
-        ("censys_api_id", "Censys API ID"),
+        ("censys_api_token", "Censys personal access token"),
         ("virustotal_api_key", "VirusTotal API key"),
         ("abusech_auth_key", "abuse.ch Auth-Key"),
         ("safebrowsing_api_key", "Google Safe Browsing API key"),
@@ -104,8 +104,6 @@ def prompt_for_api_keys(settings: Settings, ask=getpass.getpass) -> None:
     for attribute, label in prompts:
         if not getattr(settings, attribute):
             setattr(settings, attribute, ask(f"Enter {label} (or press Enter to skip): ").strip())
-    if settings.censys_api_id and not settings.censys_api_secret:
-        settings.censys_api_secret = ask("Enter Censys API secret: ").strip()
 
 
 def load_key_file(explicit: str = "", candidates: Optional[List[str]] = None) -> Dict[str, str]:
@@ -141,13 +139,15 @@ def build_settings(args: argparse.Namespace, env: Optional[Dict[str, str]] = Non
     """
     if env is None:
         env = {**load_key_file(getattr(args, "env_file", ""), key_file_candidates), **os.environ}
+    if (env.get("CENSYS_API_ID") or env.get("CENSYS_API_SECRET")) and not env.get("CENSYS_API_TOKEN"):
+        logger.warning("CENSYS_API_ID and CENSYS_API_SECRET no longer work: Censys shut down that API. "
+                       "Create a personal access token and set CENSYS_API_TOKEN instead")
     settings = Settings.from_env(
         env,
         shodan_api_key=args.shodan_key,
         abuseipdb_api_key=args.abuseipdb_key,
         otx_api_key=args.otx_key,
-        censys_api_id=args.censys_id,
-        censys_api_secret=args.censys_secret,
+        censys_api_token=args.censys_token,
         virustotal_api_key=args.virustotal_key,
         abusech_auth_key=args.abusech_key,
         safebrowsing_api_key=args.safebrowsing_key,

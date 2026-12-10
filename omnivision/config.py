@@ -149,8 +149,7 @@ class Settings:
     shodan_api_key: str = ""
     abuseipdb_api_key: str = ""
     otx_api_key: str = ""
-    censys_api_id: str = ""
-    censys_api_secret: str = ""
+    censys_api_token: str = ""
     virustotal_api_key: str = ""
     abusech_auth_key: str = ""
     safebrowsing_api_key: str = ""
@@ -193,8 +192,7 @@ class Settings:
             "shodan_api_key": env.get("SHODAN_API_KEY", ""),
             "abuseipdb_api_key": env.get("ABUSEIPDB_API_KEY", ""),
             "otx_api_key": env.get("OTX_API_KEY", ""),
-            "censys_api_id": env.get("CENSYS_API_ID", ""),
-            "censys_api_secret": env.get("CENSYS_API_SECRET", ""),
+            "censys_api_token": env.get("CENSYS_API_TOKEN", ""),
             "virustotal_api_key": env.get("VIRUSTOTAL_API_KEY", ""),
             "abusech_auth_key": env.get("ABUSECH_AUTH_KEY", ""),
             "safebrowsing_api_key": env.get("GOOGLE_SAFE_BROWSING_KEY", ""),
@@ -209,7 +207,7 @@ class Settings:
 # --- API keys from a file ---------------------------------------------------
 
 ENV_KEYS = (
-    "SHODAN_API_KEY", "ABUSEIPDB_API_KEY", "OTX_API_KEY", "CENSYS_API_ID", "CENSYS_API_SECRET",
+    "SHODAN_API_KEY", "ABUSEIPDB_API_KEY", "OTX_API_KEY", "CENSYS_API_TOKEN",
     "VIRUSTOTAL_API_KEY", "ABUSECH_AUTH_KEY", "GOOGLE_SAFE_BROWSING_KEY",
 )
 

@@ -7,6 +7,7 @@ from typing import Dict, List
 from ..checks.tls import days_until
 from ..config import SEVERITY_ORDER
 from ..findings import group_by_severity, summarize_categories
+from ..intel.censys import censys_lines
 from .recommendations import build_recommendations
 
 RULE = "-" * 50
@@ -79,6 +80,9 @@ def ip_extra_lines(ip_result: Dict) -> List[str]:
     lines: List[str] = []
     if ip_result.get("hostnames"):
         lines.append(f"Hosts: {', '.join(ip_result['hostnames'])}")
+    censys = ip_result.get("censys") or {}
+    if "error" not in censys:
+        lines.extend(censys_lines(censys))
     internetdb = ip_result.get("internetdb", {})
     if internetdb.get("found"):
         lines.append(f"Open Ports (InternetDB): {', '.join(map(str, internetdb.get('ports', []))) or 'None'}")
@@ -183,11 +187,6 @@ def format_report_text(results: Dict) -> str:
             if _has_data(abuse):
                 report.append(f"  Abuse Confidence Score: {abuse.get('abuseConfidenceScore', 'N/A')}%")
                 report.append(f"  Total Reports: {abuse.get('totalReports', 'N/A')}")
-
-            censys = ip_result.get("censys", {})
-            if _has_data(censys) and censys.get("services"):
-                ports = ", ".join(str(s.get("port")) for s in censys["services"] if s.get("port"))
-                report.append(f"  Open Ports (Censys): {ports}")
 
             for line in ip_extra_lines(ip_result):
                 report.append(f"  {line}")

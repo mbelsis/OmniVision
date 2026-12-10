@@ -126,7 +126,7 @@ omnivision [options] target
 | `--shodan-key KEY` | Shodan API key. Environment variable: `SHODAN_API_KEY`. | Adds full Shodan host data. Without it, the free keyless InternetDB still provides ports and CVEs. |
 | `--abuseipdb-key KEY` | AbuseIPDB API key. Environment variable: `ABUSEIPDB_API_KEY`. | Adds an abuse confidence score for each IP address, based on reports from other networks. |
 | `--otx-key KEY` | AlienVault OTX API key. Environment variable: `OTX_API_KEY`. | Shows whether the domain appears in community threat reports. |
-| `--censys-id ID`, `--censys-secret SECRET` | Censys API credentials; both are required. Environment variables: `CENSYS_API_ID`, `CENSYS_API_SECRET`. | A second, independent view of open ports and services. |
+| `--censys-token TOKEN` | Censys personal access token (starts with `censys_`). Environment variable: `CENSYS_API_TOKEN`. | A second, independent view of open ports, plus the software behind each port and flags such as login pages, databases and remote access. |
 | `--virustotal-key KEY` | VirusTotal API key. Environment variable: `VIRUSTOTAL_API_KEY`. | Shows whether security vendors flag your domain as malicious. |
 | `--abusech-key KEY` | abuse.ch Auth-Key. Environment variable: `ABUSECH_AUTH_KEY`. | Checks URLhaus and ThreatFox for malware hosted on, or controlled from, your domain and each of its addresses. |
 | `--safebrowsing-key KEY` | Google Safe Browsing API key. Environment variable: `GOOGLE_SAFE_BROWSING_KEY`. | Shows whether browsers warn visitors away from your site. |
@@ -412,7 +412,7 @@ The file holds secrets. Do not commit or share it; `.gitignore` already excludes
 | `SHODAN_API_KEY` | `--shodan-key` | Full Shodan host data: organization, country, operating system and Shodan's own port and vulnerability records |
 | `ABUSEIPDB_API_KEY` | `--abuseipdb-key` | Abuse confidence score per IP |
 | `OTX_API_KEY` | `--otx-key` | Community threat reports on AlienVault OTX that name your domain, listed with titles and links. Anyone can publish one, so they are leads to review, not proof. OTX does not reject a wrong key, so a typing mistake goes unnoticed |
-| `CENSYS_API_ID`, `CENSYS_API_SECRET` | `--censys-id`, `--censys-secret` | Censys host data |
+| `CENSYS_API_TOKEN` | `--censys-token` | Censys view of each address: open ports, the software behind them, and flags such as login pages, exposed databases and remote access. Create a personal access token in the Censys Platform; the older API ID and secret stopped working when Censys retired that API on 30 September 2026. Lookups are sent one at a time, as Censys requires |
 | `VIRUSTOTAL_API_KEY` | `--virustotal-key` | Which security vendors flag the domain as malicious or suspicious. Uses one lookup per scan |
 | `ABUSECH_AUTH_KEY` | `--abusech-key` | abuse.ch URLhaus (malware hosted on your domain or addresses) and ThreatFox (your domain or addresses recorded as botnet command servers or other malware infrastructure) |
 | `GOOGLE_SAFE_BROWSING_KEY` | `--safebrowsing-key` | Whether Google Safe Browsing flags the domain or any discovered subdomain, which makes browsers show a warning page. Only site-level listings are found: a listing for one specific page inside a site is not |

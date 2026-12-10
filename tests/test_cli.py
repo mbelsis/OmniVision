@@ -33,7 +33,7 @@ def fake_scan(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def clean_env(monkeypatch):
-    for name in ("SHODAN_API_KEY", "ABUSEIPDB_API_KEY", "OTX_API_KEY", "CENSYS_API_ID", "CENSYS_API_SECRET"):
+    for name in ("SHODAN_API_KEY", "ABUSEIPDB_API_KEY", "OTX_API_KEY", "CENSYS_API_TOKEN"):
         monkeypatch.delenv(name, raising=False)
 
 
@@ -79,22 +79,28 @@ def test_prompt_only_asks_for_missing_keys():
         asked.append(prompt)
         return "  typed  "
 
-    settings = Settings(shodan_api_key="have", censys_api_id="id", censys_api_secret="secret")
+    settings = Settings(shodan_api_key="have", censys_api_token="tok")
     cli.prompt_for_api_keys(settings, ask)
     assert len(asked) == 5 and "AbuseIPDB" in asked[0] and "OTX" in asked[1] and "VirusTotal" in asked[2]
     assert settings.shodan_api_key == "have" and settings.abuseipdb_api_key == "typed"
 
 
-def test_prompt_asks_for_censys_secret_only_when_id_given():
-    answers = iter(["", "", "", "my-id", "", "", "", "my-secret"])
-    settings = Settings()
-    cli.prompt_for_api_keys(settings, lambda prompt: next(answers))
-    assert (settings.censys_api_id, settings.censys_api_secret) == ("my-id", "my-secret")
-
+def test_prompt_asks_for_every_missing_key_once():
     asked = []
     settings = Settings()
     cli.prompt_for_api_keys(settings, lambda prompt: asked.append(prompt) or "")
-    assert len(asked) == 7 and settings.censys_api_secret == ""
+    assert len(asked) == 7 and any("Censys personal access token" in prompt for prompt in asked)
+
+
+def test_legacy_censys_credentials_trigger_a_warning(caplog):
+    args = cli.build_parser().parse_args(["example.com"])
+    with caplog.at_level("WARNING"):
+        settings = cli.build_settings(args, {"CENSYS_API_ID": "id", "CENSYS_API_SECRET": "secret"})
+    assert settings.censys_api_token == "" and "no longer work" in caplog.text
+    caplog.clear()
+    with caplog.at_level("WARNING"):
+        assert cli.build_settings(args, {"CENSYS_API_TOKEN": "censys_x"}).censys_api_token == "censys_x"
+    assert caplog.text == ""
 
 
 def test_main_text_output(fake_scan, tmp_path, capsys):

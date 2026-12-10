@@ -238,9 +238,9 @@ def test_domain_scan_end_to_end(stubs):
     assert "censys_lookup" not in recorder.names()
 
 
-def test_censys_runs_only_with_both_credentials(stubs):
+def test_censys_runs_only_with_a_token(stubs):
     recorder = stubs()
-    results = scan("example.com", censys_api_id="id", censys_api_secret="secret")
+    results = scan("example.com", censys_api_token="censys_tok")
     assert "censys_lookup" in recorder.names()
     assert "MySQL" in " ".join(f["finding"] for f in results["findings"])
 

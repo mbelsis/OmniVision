@@ -12,8 +12,8 @@ def test_config_module_imports_and_has_no_placeholder_keys():
 
 
 def test_settings_read_environment():
-    settings = Settings.from_env({"SHODAN_API_KEY": "s", "CENSYS_API_ID": "id", "CENSYS_API_SECRET": "sec"})
-    assert (settings.shodan_api_key, settings.censys_api_id, settings.censys_api_secret) == ("s", "id", "sec")
+    settings = Settings.from_env({"SHODAN_API_KEY": "s", "CENSYS_API_TOKEN": "tok"})
+    assert (settings.shodan_api_key, settings.censys_api_token) == ("s", "tok")
 
 
 def test_overrides_beat_environment_but_empty_overrides_do_not():

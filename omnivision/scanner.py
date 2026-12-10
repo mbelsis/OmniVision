@@ -269,9 +269,16 @@ class ScanContext:
         self.feeds = FeedCache(session, settings.cache_dir, settings.cache_ttl)
         self.ip_feeds = IpFeeds(self.feeds)
         self.network = NetworkInfo(session, timeout=settings.request_timeout)
+        self._censys_lock: Optional[asyncio.Lock] = None
 
     def enabled(self, name: str) -> bool:
         return name not in self.settings.skip
+
+    def censys_lock(self) -> asyncio.Lock:
+        """Censys allows one request at a time, so every lookup in a scan shares this lock."""
+        if self._censys_lock is None:
+            self._censys_lock = asyncio.Lock()
+        return self._censys_lock
 
 
 CDN_EDGE_NOTE = "Port scan skipped: this address is a CDN edge, so a scan would describe the CDN, not your server"
@@ -327,9 +334,9 @@ async def _scan_ip(context: ScanContext, ip: str, semaphore: asyncio.Semaphore,
         if is_public_ip(ip):
             result["shodan"] = await shodan_lookup(session, ip, settings.shodan_api_key, **retry)
             result["abuseipdb"] = await abuseipdb_lookup(session, ip, settings.abuseipdb_api_key, **retry)
-            if settings.censys_api_id and settings.censys_api_secret:
+            if settings.censys_api_token:
                 result["censys"] = await censys_lookup(
-                    session, ip, settings.censys_api_id, settings.censys_api_secret, **retry
+                    session, ip, settings.censys_api_token, lock=context.censys_lock(), **retry
                 )
             if context.enabled("internetdb"):
                 result["internetdb"] = await internetdb_lookup(session, ip, **retry)

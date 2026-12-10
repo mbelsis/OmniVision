@@ -30,7 +30,7 @@ SHODAN_API_KEY=abc123
 export VIRUSTOTAL_API_KEY = "quoted value"
 OTX_API_KEY='single'
 ABUSEIPDB_API_KEY=key # trailing comment
-CENSYS_API_ID=
+CENSYS_API_TOKEN=
 not a setting
 PATH=/should/be/ignored
 UNKNOWN_KEY=ignored
@@ -99,7 +99,7 @@ def test_prompt_covers_every_key():
     asked = []
     settings = Settings(show_progress=False)
     cli.prompt_for_api_keys(settings, ask=lambda prompt: asked.append(prompt) or "x")
-    assert len(asked) == 8 and settings.virustotal_api_key == "x" and settings.safebrowsing_api_key == "x"
+    assert len(asked) == 7 and settings.virustotal_api_key == "x" and settings.safebrowsing_api_key == "x"
 
 
 def test_example_file_lists_every_key_and_is_empty():
