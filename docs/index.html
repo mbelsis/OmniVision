@@ -63,6 +63,11 @@
   .notes { color: var(--muted); padding-left: 20px; margin: 18px 0 0; max-width: 820px; }
   .notes li { margin: 6px 0; }
   .notes strong { color: var(--text); }
+  table.ref td.param { white-space: nowrap; }
+  table.ref td { min-width: 200px; width: 39%; }
+  table.ref td.param { width: 22%; }
+  @media (max-width: 700px) { table.ref td.param { white-space: normal; } }
+  .hint { color: var(--muted); font-size: .9rem; margin: 10px 0 0; }
   footer { border-top: 1px solid var(--line); padding: 32px 0 48px; color: var(--muted); font-size: .9rem; text-align: center; }
   footer img { width: 44px; height: 44px; margin-bottom: 10px; }
 </style>
@@ -76,6 +81,7 @@
     <a class="btn primary" href="https://github.com/mbelsis/OmniVision">View on GitHub</a>
     <a class="btn" href="#examples">See examples</a>
     <a class="btn" href="#install">Install</a>
+    <a class="btn" href="#reference">Options</a>
     <a class="btn" href="#tools">Prerequisites</a>
   </div>
   <div class="badges"><span>Open source, MIT</span><span>Python 3.9+</span><span>No API keys required</span><span>Passive and active modes</span></div>
@@ -196,8 +202,11 @@ Result: 2 high, 2 medium, 10 low, 1 info
       <h3>Install</h3>
 <pre><span class="p">$</span> git clone https://github.com/mbelsis/OmniVision.git
 <span class="p">$</span> cd OmniVision
-<span class="p">$</span> python -m venv .venv
-<span class="p">$</span> .venv/bin/pip install -e .</pre>
+<span class="p">$</span> python3 -m venv .venv
+<span class="p">$</span> source .venv/bin/activate
+<span class="p">$</span> python -m pip install --upgrade pip
+<span class="p">$</span> pip install -e .</pre>
+      <p class="hint">Upgrade <code>pip</code> first: the version bundled with older Pythons, including the one shipped with macOS, cannot do this install. On Windows, activate with <code>.venv\Scripts\activate</code>.</p>
     </div>
     <div>
       <h3>Run</h3>
@@ -207,6 +216,72 @@ Result: 2 high, 2 medium, 10 low, 1 info
 <span class="p">$</span> omnivision example.com -o html     <span class="c"># styled report</span></pre>
     </div>
   </div>
+  <h3 style="margin-top:30px">Make the command permanent</h3>
+  <p class="sub" style="margin-bottom:0">To run <code>omnivision</code> from any folder and any new terminal without activating the environment, add an alias to your shell profile. Replace <code>pathto</code> with the location of your clone. With bash, use <code>~/.bashrc</code> in place of <code>~/.zshrc</code>.</p>
+<pre><span class="p">$</span> echo 'alias omnivision="$HOME/pathto/OmniVision/.venv/bin/omnivision"' &gt;&gt; ~/.zshrc
+<span class="p">$</span> source ~/.zshrc</pre>
+</section>
+
+<section id="reference">
+  <h2>Command reference</h2>
+  <p class="sub">What each parameter does and why you would use it. The only required one is the target.</p>
+<pre><span class="p">$</span> omnivision [options] target</pre>
+  <h3 style="margin-top:30px">Target</h3>
+  <div class="tablewrap">
+  <table class="ref">
+    <tr><th>Parameter</th><th>What it does</th><th>Why you would use it</th></tr>
+    <tr><td class="param"><code>target</code></td><td>The domain (<code>example.com</code>), IP address (<code>203.0.113.10</code>) or subnet (<code>203.0.113.0/24</code>) to assess. Required.</td><td>A domain gets the full set of checks (DNS, email, web, certificates, subdomains and its IP addresses). An IP or subnet gets only the per-address checks.</td></tr>
+  </table>
+  </div>
+  <h3 style="margin-top:30px">Scan behaviour</h3>
+  <div class="tablewrap">
+  <table class="ref">
+    <tr><th>Parameter</th><th>What it does</th><th>Why you would use it</th></tr>
+    <tr><td class="param"><code>--passive</code></td><td>Turns off everything intrusive: the nmap port scan, zone-transfer and open-resolver tests, the mail-server STARTTLS probe, sensitive-file probing, deprecated-TLS probing and the Docker scanners.</td><td>Use it for a first look, for frequent monitoring, or when you must not send unusual traffic to the target. Results then rely on DNS, ordinary web requests and third-party data.</td></tr>
+    <tr><td class="param"><code>--tools LIST</code></td><td>Runs Docker-based scanners against a domain target. Comma-separated: <code>nuclei</code>, <code>nikto</code>, <code>zap</code>, <code>testssl</code>, or <code>all</code>. Cannot be combined with <code>--passive</code>.</td><td>They find web and TLS vulnerabilities the built-in checks do not look for. They are off by default because they are intrusive, slow and need Docker.</td></tr>
+    <tr><td class="param"><code>--tool-timeout N</code></td><td>Seconds allowed for each Docker scanner. Default 900.</td><td>Raise it for large sites or for the first run, when the image download counts against this time. Lower it to cap how long a scan can take.</td></tr>
+    <tr><td class="param"><code>--skip LIST</code></td><td>Leaves out the named checks. Comma-separated; the accepted names are listed below this table.</td><td>Speeds up a scan, avoids a slow or irrelevant check (typosquatting is the slowest), or narrows the report to one topic.</td></tr>
+    <tr><td class="param"><code>--days N</code></td><td>How far back to look for newly registered look-alike (typosquatting) domains. Default 30.</td><td>A recently registered look-alike is a likely phishing setup. Use a larger number for a first assessment and a smaller one for regular monitoring.</td></tr>
+    <tr><td class="param"><code>--max-hosts N</code></td><td>Maximum number of addresses scanned for a subnet, or for a domain that resolves to many addresses. Default 256.</td><td>Protects against accidentally scanning a huge range. If the limit is hit, the report says only the first N hosts were scanned.</td></tr>
+    <tr><td class="param"><code>--parallel N</code>, <code>-p N</code></td><td>Concurrency factor from 1 to 5. Default 1, which scans five addresses at a time; each step adds five more.</td><td>Higher values finish subnets faster but send more traffic at once and are more likely to hit rate limits on the free data sources.</td></tr>
+    <tr><td class="param"><code>--nmap-timeout N</code></td><td>Seconds to wait for the nmap scan of each address. Default 300.</td><td>Hosts behind firewalls can make nmap very slow. Raise it to avoid cut-off scans; lower it to keep subnet scans moving.</td></tr>
+  </table>
+  </div>
+  <h3 style="margin-top:30px">Output</h3>
+  <div class="tablewrap">
+  <table class="ref">
+    <tr><th>Parameter</th><th>What it does</th><th>Why you would use it</th></tr>
+    <tr><td class="param"><code>--output FORMAT</code>, <code>-o FORMAT</code></td><td>Report format: <code>text</code> (default), <code>html</code>, <code>csv</code> or <code>all</code>. The raw JSON is always saved as well.</td><td><code>text</code> for reading in a terminal, <code>html</code> for sharing with management, <code>csv</code> for spreadsheets and ticketing, JSON for automation.</td></tr>
+    <tr><td class="param"><code>--output-dir DIR</code></td><td>Folder where report files are written. Default: the current folder. Created if missing.</td><td>Keeps reports in one place instead of wherever the command happened to be run.</td></tr>
+    <tr><td class="param"><code>--verbose</code>, <code>-v</code>, <code>-vv</code></td><td><code>-v</code> prints progress messages; <code>-vv</code> prints debug detail, including every failed lookup.</td><td>Use it to see what the scan is doing or to work out why a check returned an error.</td></tr>
+    <tr><td class="param"><code>--no-progress</code></td><td>Hides the progress bars.</td><td>Needed for clean output in scripts, scheduled jobs and log files.</td></tr>
+    <tr><td class="param"><code>--no-cache</code></td><td>Does not store downloaded threat feeds on disk.</td><td>By default, feeds such as CISA KEV and Spamhaus DROP are kept in <code>~/.cache/omnivision</code> for six hours, so repeat scans are faster and gentler on the providers. Use this flag to force fresh data or to leave nothing on disk.</td></tr>
+  </table>
+  </div>
+  <h3 style="margin-top:30px">API keys</h3>
+  <div class="tablewrap">
+  <table class="ref">
+    <tr><th>Parameter</th><th>What it does</th><th>Why you would use it</th></tr>
+    <tr><td class="param"><code>--prompt-api-keys</code></td><td>Asks for each API key that is not already set. What you type is not shown.</td><td>The safest way to supply keys by hand: they do not end up in your shell history.</td></tr>
+    <tr><td class="param"><code>--shodan-key KEY</code></td><td>Shodan API key. Environment variable: <code>SHODAN_API_KEY</code>.</td><td>Adds full Shodan host data. Without it, the free keyless InternetDB still provides ports and CVEs.</td></tr>
+    <tr><td class="param"><code>--abuseipdb-key KEY</code></td><td>AbuseIPDB API key. Environment variable: <code>ABUSEIPDB_API_KEY</code>.</td><td>Adds an abuse confidence score for each IP address, based on reports from other networks.</td></tr>
+    <tr><td class="param"><code>--otx-key KEY</code></td><td>AlienVault OTX API key. Environment variable: <code>OTX_API_KEY</code>.</td><td>Shows whether the domain appears in community threat reports.</td></tr>
+    <tr><td class="param"><code>--censys-id ID</code>, <code>--censys-secret SECRET</code></td><td>Censys API credentials; both are required. Environment variables: <code>CENSYS_API_ID</code>, <code>CENSYS_API_SECRET</code>.</td><td>A second, independent view of open ports and services.</td></tr>
+    <tr><td class="param"><code>--virustotal-key KEY</code></td><td>VirusTotal API key. Environment variable: <code>VIRUSTOTAL_API_KEY</code>.</td><td>Shows whether security vendors flag your domain as malicious.</td></tr>
+    <tr><td class="param"><code>--abusech-key KEY</code></td><td>abuse.ch Auth-Key. Environment variable: <code>ABUSECH_AUTH_KEY</code>.</td><td>Checks URLhaus for malware hosted on your domain.</td></tr>
+    <tr><td class="param"><code>--safebrowsing-key KEY</code></td><td>Google Safe Browsing API key. Environment variable: <code>GOOGLE_SAFE_BROWSING_KEY</code>.</td><td>Shows whether browsers warn visitors away from your site.</td></tr>
+  </table>
+  </div>
+  <h3 style="margin-top:30px">Other</h3>
+  <div class="tablewrap">
+  <table class="ref">
+    <tr><th>Parameter</th><th>What it does</th><th>Why you would use it</th></tr>
+    <tr><td class="param"><code>--version</code></td><td>Prints the installed version and exits.</td><td>Useful when reporting a problem.</td></tr>
+    <tr><td class="param"><code>-h</code>, <code>--help</code></td><td>Prints the built-in summary of all options and exits.</td><td>A quick reminder without opening this page.</td></tr>
+  </table>
+  </div>
+  <p class="hint" style="margin-top:22px">Names accepted by <code>--skip</code>: <code>dns_security</code>, <code>email_security</code>, <code>dns_hardening</code>, <code>http_headers</code>, <code>web_security</code>, <code>certificate_logs</code>, <code>subdomains</code>, <code>cloud_exposure</code>, <code>reputation</code>, <code>domain_blacklists</code>, <code>registration</code>, <code>breaches</code>, <code>otx</code>, <code>typosquatting</code>, <code>ssl_cert</code>, <code>internetdb</code>, <code>blacklists</code>, <code>routing</code>, <code>nmap</code>.</p>
+  <p class="hint">Prefer the environment variable or <code>--prompt-api-keys</code> for keys: a key typed as a flag is saved in your shell history. All keys are optional.</p>
 </section>
 
 <section id="tools">

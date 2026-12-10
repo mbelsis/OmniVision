@@ -165,9 +165,13 @@ class IpFeeds:
     def __init__(self, feeds: FeedCache):
         self._feeds = feeds
         self._parsed: Optional[Dict[str, Any]] = None
-        self._lock = asyncio.Lock()
+        self._lock: Optional[asyncio.Lock] = None
 
     async def load(self) -> Dict[str, Any]:
+        # Created here, not in __init__: before Python 3.10 a lock binds to the
+        # event loop that is current when it is constructed.
+        if self._lock is None:
+            self._lock = asyncio.Lock()
         async with self._lock:
             if self._parsed is None:
                 texts = await asyncio.gather(*(self._feeds.get(name, url) for name, url in self.SOURCES))
